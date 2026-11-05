@@ -6,6 +6,9 @@ import snakeTail from './assets/sprites/snake_tail.png';
 import snakeHeadGold from './assets/sprites/snake_head_gold.png';
 import snakeBodyGold from './assets/sprites/snake_body_gold.png';
 import snakeTailGold from './assets/sprites/snake_tail_gold.png';
+import snakeHeadRed from './assets/sprites/snake_head_red.png';
+import snakeBodyRed from './assets/sprites/snake_body_red.png';
+import snakeTailRed from './assets/sprites/snake_tail_red.png';
 import fruit from './assets/sprites/fruit.png';
 import fruitGold from './assets/sprites/fruit_gold.png';
 import powerSlow from './assets/sprites/power_slow.png';
@@ -23,6 +26,9 @@ export const ASSETS = [
   { key: 'snake_head_gold', path: snakeHeadGold },
   { key: 'snake_body_gold', path: snakeBodyGold },
   { key: 'snake_tail_gold', path: snakeTailGold },
+  { key: 'snake_head_red', path: snakeHeadRed },
+  { key: 'snake_body_red', path: snakeBodyRed },
+  { key: 'snake_tail_red', path: snakeTailRed },
   { key: 'fruit', path: fruit },
   { key: 'fruit_gold', path: fruitGold },
   { key: 'power_slow', path: powerSlow },

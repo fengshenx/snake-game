@@ -30,6 +30,7 @@ export class ClassicScene extends Phaser.Scene {
     this.makeSnakeVisuals();
     this.makeEnemyVisuals();
     this.makeGoldVisuals();
+    this.makeRedVisuals();
     this.makeOverlay();
 
     this.best = Number(localStorage.getItem(C.BEST_KEY)) || 0;
@@ -156,6 +157,8 @@ export class ClassicScene extends Phaser.Scene {
       '头碰头谁短谁死，斧头可劈它',
       '击杀小黑蛇 +200',
       '金色小蛇 +800，斧头削两节',
+      '红色猎蛇 +500，两斧劈死',
+      '红蛇冲刺撞身致命，诱它撞石',
     ];
     this.add.text(x, 190, lines.join('\n'), {
       fontFamily: 'sans-serif',
@@ -312,6 +315,9 @@ export class ClassicScene extends Phaser.Scene {
     this.goldEnemy = null;
     this.goldTimer = 25 + Math.random() * 15;
     this.goldAccum = 0;
+    this.redEnemy = null;
+    this.redTimer = 45 + Math.random() * 20;
+    this.redAccum = 0;
     this.syncItemVisuals();
     this.hud.setStats(this.score, this.best, this.level);
     this.hud.setEffects(this.effects);
@@ -366,7 +372,8 @@ export class ClassicScene extends Phaser.Scene {
       || (this.golden && this.golden.x === x && this.golden.y === y)
       || (this.gear && this.gear.x === x && this.gear.y === y)
       || (this.enemy && this.enemy.cells.some(c => c.x === x && c.y === y))
-      || (this.goldEnemy && this.goldEnemy.cells.some(c => c.x === x && c.y === y));
+      || (this.goldEnemy && this.goldEnemy.cells.some(c => c.x === x && c.y === y))
+      || (this.redEnemy && this.redEnemy.cells.some(c => c.x === x && c.y === y));
   }
 
   pickFreeSpot() {
@@ -613,6 +620,7 @@ export class ClassicScene extends Phaser.Scene {
 
     this.stepEnemy();
     this.stepGoldEnemy();
+    this.stepRedEnemy();
     this.syncItemVisuals();
   }
 
@@ -627,8 +635,8 @@ export class ClassicScene extends Phaser.Scene {
   }
 
   spawnEnemy() {
-    // 互斥：金蛇在场时黑蛇不出
-    if (this.goldEnemy) {
+    // 互斥：金蛇或红蛇在场时黑蛇不出
+    if (this.goldEnemy || this.redEnemy) {
       this.enemyTimer = 5;
       return;
     }
@@ -781,6 +789,11 @@ export class ClassicScene extends Phaser.Scene {
 
   // ---- 金色小蛇（精英敌蛇）：8 节、1.2 倍速、限时停留；斧头削 2 节不致死 ----
   spawnGoldEnemy() {
+    // 互斥：红蛇在场时金蛇不出
+    if (this.redEnemy) {
+      this.goldTimer = 5;
+      return;
+    }
     const DIRS = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }];
     for (let t = 0; t < 60; t++) {
       const dir = Phaser.Utils.Array.GetRandom(DIRS);
@@ -948,6 +961,185 @@ export class ClassicScene extends Phaser.Scene {
     this.goldTimer = C.GOLD_RESPAWN_MIN + Math.random() * (C.GOLD_RESPAWN_MAX - C.GOLD_RESPAWN_MIN);
   }
 
+  // ---- 红色猎蛇：主动追头；蓄力冲刺撞玩家身体致命；诱导撞石/普通撞身自杀也给分 ----
+  spawnRedEnemy() {
+    const DIRS = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }];
+    for (let t = 0; t < 60; t++) {
+      const dir = Phaser.Utils.Array.GetRandom(DIRS);
+      const hx = Phaser.Math.Between(0, C.COLS - 1);
+      const hy = Phaser.Math.Between(0, C.COLS - 1);
+      const cells = [];
+      for (let i = 0; i < C.RED_LEN; i++) {
+        cells.push({
+          x: (hx - dir.x * i + C.COLS * C.RED_LEN) % C.COLS,
+          y: (hy - dir.y * i + C.COLS * C.RED_LEN) % C.COLS,
+        });
+      }
+      const ok = cells.every(c => !this.isOccupied(c.x, c.y))
+        && this.wrapDist(hx, hy, this.snake[0].x, this.snake[0].y) >= C.RED_MIN_DIST;
+      if (ok) {
+        this.redEnemy = {
+          cells, dir, prevCells: cells.map(c => ({ x: c.x, y: c.y })),
+          stun: 0, dashCooldown: C.RED_DASH_INTERVAL_S, dashWarn: 0, dashDir: null, dashLeft: 0,
+        };
+        this.fx.floatText(hx, hy - 0.6, '红色猎蛇出现！', '#e63b2e', true);
+        // 互斥：红蛇出场，黑/金撤退
+        if (this.enemy) {
+          this.fx.floatText(this.enemy.cells[0].x, this.enemy.cells[0].y - 0.6, '黑蛇溜走了！', '#7a8699');
+          this.enemy = null;
+          this.enemyTimer = C.ENEMY_RESPAWN_MIN + Math.random() * (C.ENEMY_RESPAWN_MAX - C.ENEMY_RESPAWN_MIN);
+        }
+        if (this.goldEnemy) {
+          this.fx.floatText(this.goldEnemy.cells[0].x, this.goldEnemy.cells[0].y - 0.6, '金蛇溜走了！', '#b8860b');
+          this.goldEnemy = null;
+          this.goldTimer = C.GOLD_RESPAWN_MIN + Math.random() * (C.GOLD_RESPAWN_MAX - C.GOLD_RESPAWN_MIN);
+        }
+        return;
+      }
+    }
+    this.redTimer = 5;
+  }
+
+  // 猎手选向：离玩家头越近越好；普通移动撞玩家身体是自杀，避开（头除外）
+  redChooseDir() {
+    const r = this.redEnemy;
+    const head = r.cells[0];
+    const cur = r.dir;
+    const ph = this.snake[0];
+    let best = cur;
+    let bestScore = -Infinity;
+    for (const d of [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }]) {
+      if (d.x === -cur.x && d.y === -cur.y) continue;
+      const nx = (head.x + d.x + C.COLS) % C.COLS;
+      const ny = (head.y + d.y + C.COLS) % C.COLS;
+      let s = Math.random() * 2;
+      if (d.x === cur.x && d.y === cur.y) s += 1;
+      if (this.stones.some(t => t.x === nx && t.y === ny)) s -= 1000;
+      if (r.cells.some(c => c.x === nx && c.y === ny)) s -= 1000;
+      if (this.snake.some((c, i) => i > 0 && c.x === nx && c.y === ny)) s -= 1000;
+      s -= this.wrapDist(nx, ny, ph.x, ph.y) * 3;
+      if (s > bestScore) {
+        bestScore = s;
+        best = d;
+      }
+    }
+    return best;
+  }
+
+  // 玩家撞红蛇身：斧头削 3 节+打断冲刺+眩晕（≤3 节则杀）/ 护盾杀蛇 / 否则死
+  stepRedEnemy() {
+    if (!this.redEnemy) return;
+    const r = this.redEnemy;
+    const ph = this.snake[0];
+    if (ph.x === r.cells[0].x && ph.y === r.cells[0].y) {
+      this.resolveRedHeadOn();
+      return;
+    }
+    const hit = r.cells.some((c, i) => i > 0 && c.x === ph.x && c.y === ph.y);
+    if (!hit) return;
+    if (this.isEquipped('axe')) {
+      if (r.cells.length > 3) {
+        r.cells.splice(r.cells.length - 3, 3);
+        r.prevCells = r.cells.map(c => ({ x: c.x, y: c.y }));
+        r.stun = C.RED_STUN_S;
+        r.dashWarn = 0;
+        r.dashLeft = 0;
+        r.dashCooldown = C.RED_DASH_INTERVAL_S;
+        this.fx.burst(ph.x, ph.y, [0xe63b2e, 0xffffff, 0xff7a5c]);
+        this.fx.floatText(ph.x, ph.y - 0.6, '斧头削掉 3 节！', '#e2477f', true);
+      } else {
+        this.fx.floatText(ph.x, ph.y - 0.6, '劈碎红蛇！', '#e2477f', true);
+        this.killRedEnemy();
+      }
+    } else if (this.effects.shield) {
+      this.effects.shield = 0;
+      this.hud.setEffects(this.effects);
+      this.shieldBreakFx(ph.x, ph.y);
+      this.killRedEnemy();
+    } else {
+      this.gameOver();
+    }
+  }
+
+  moveRedEnemy() {
+    if (!this.redEnemy) return;
+    const r = this.redEnemy;
+    if (r.stun > 0) return;
+    const ph = this.snake[0];
+
+    r.prevCells = r.cells.map(c => ({ x: c.x, y: c.y }));
+    const dashing = r.dashLeft > 0;
+    if (dashing) {
+      r.dir = r.dashDir;
+      r.dashLeft--;
+      if (r.dashLeft === 0) r.dashCooldown = C.RED_DASH_INTERVAL_S;
+    } else {
+      r.dir = this.redChooseDir();
+    }
+    const nh = {
+      x: (r.cells[0].x + r.dir.x + C.COLS) % C.COLS,
+      y: (r.cells[0].y + r.dir.y + C.COLS) % C.COLS,
+    };
+    r.cells.unshift(nh);
+    r.cells.pop();
+
+    if (nh.x === this.prevSnake[0].x && nh.y === this.prevSnake[0].y
+      && ph.x === r.prevCells[0].x && ph.y === r.prevCells[0].y) {
+      this.resolveRedHeadOn();
+      return;
+    }
+    // 撞石（含冲刺）：诱杀也给分
+    if (this.stones.some(s => s.x === nh.x && s.y === nh.y)) {
+      this.killRedEnemy('诱杀红蛇');
+      return;
+    }
+    const pi = this.snake.findIndex(s => s.x === nh.x && s.y === nh.y);
+    if (pi === 0) {
+      this.resolveRedHeadOn();
+    } else if (pi > 0) {
+      if (dashing) {
+        // 冲刺撞玩家身体致命，护盾可挡一次（红蛇撞死在护盾上）
+        if (this.effects.shield) {
+          this.effects.shield = 0;
+          this.hud.setEffects(this.effects);
+          this.shieldBreakFx(nh.x, nh.y);
+          this.killRedEnemy('护盾挡下冲刺');
+        } else {
+          this.gameOver();
+        }
+      } else {
+        this.killRedEnemy();
+      }
+    }
+  }
+
+  resolveRedHeadOn() {
+    const pLen = this.snake.length;
+    const eLen = this.redEnemy.cells.length;
+    if (pLen >= eLen) this.killRedEnemy();
+    if (pLen <= eLen) this.gameOver();
+  }
+
+  // 红蛇任何死法都给分（含诱导撞石/普通撞身/护盾反杀）
+  killRedEnemy(deadText) {
+    const head = this.redEnemy.cells[0];
+    this.fx.burst(head.x, head.y, [0xe63b2e, 0xff7a5c, 0xffffff]);
+    const gain = this.comboScore(C.RED_SCORE);
+    if (this.score > this.best) this.best = this.score;
+    this.hud.setStats(this.score, this.best, this.level);
+    this.hud.bump('score');
+    this.fx.floatText(head.x, head.y - 0.6, `${deadText || '击杀红蛇'} +${gain}`, '#e63b2e', true);
+    if (this.combo > 1) {
+      this.fx.floatText(head.x, head.y - 1.4, `连击 x${this.combo}`, '#e8721c', this.combo > 2);
+      this.hud.setCombo(this.combo, 1);
+      this.hud.bump('combo');
+    }
+    beep(400, 0.12, 'sawtooth', 0.12, 160);
+    this.time.delayedCall(90, () => beep(240, 0.16, 'square', 0.1, 90));
+    this.redEnemy = null;
+    this.redTimer = C.RED_RESPAWN_MIN + Math.random() * (C.RED_RESPAWN_MAX - C.RED_RESPAWN_MIN);
+  }
+
   makeEnemyVisuals() {
     this.enemyVis = [];
     for (let i = 0; i < C.ENEMY_LEN; i++) {
@@ -973,6 +1165,20 @@ export class ClassicScene extends Phaser.Scene {
       const copy = this.add.image(0, 0, key)
         .setDisplaySize(size, size).setDepth(depth).setVisible(false).setMask(this.boardMask);
       this.goldVis.push({ main, copy });
+    }
+  }
+
+  makeRedVisuals() {
+    this.redVis = [];
+    for (let i = 0; i < C.RED_LEN; i++) {
+      const key = i === 0 ? 'snake_head_red' : i === C.RED_LEN - 1 ? 'snake_tail_red' : 'snake_body_red';
+      const size = this.cell * (i === 0 ? 1.12 : 1.1);
+      const depth = i === 0 ? 2.9 : 2.3;
+      const main = this.add.image(0, 0, key)
+        .setDisplaySize(size, size).setDepth(depth).setVisible(false).setMask(this.boardMask);
+      const copy = this.add.image(0, 0, key)
+        .setDisplaySize(size, size).setDepth(depth).setVisible(false).setMask(this.boardMask);
+      this.redVis.push({ main, copy });
     }
   }
 
@@ -1060,6 +1266,62 @@ export class ClassicScene extends Phaser.Scene {
     for (let j = g.cells.length; j < this.goldVis.length; j++) {
       this.goldVis[j].main.setVisible(false);
       this.goldVis[j].copy.setVisible(false);
+    }
+  }
+
+  // 红蛇长度可变（斧头削节）；蓄力预警时头部红闪
+  renderRedEnemy(mix) {
+    if (!this.redEnemy) {
+      for (const pair of this.redVis) {
+        pair.main.setVisible(false);
+        pair.copy.setVisible(false);
+      }
+      return;
+    }
+    const r = this.redEnemy;
+    let prevP = null;
+    for (let i = 0; i < r.cells.length; i++) {
+      const pair = this.redVis[i];
+      const tex = i === 0 ? 'snake_head_red' : i === r.cells.length - 1 ? 'snake_tail_red' : 'snake_body_red';
+      pair.main.setTexture(tex);
+      pair.copy.setTexture(tex);
+      const p = this.lerpCell(r.prevCells[i] || r.cells[i], r.cells[i], mix);
+      pair.copy.setVisible(false);
+      if (i === 0) {
+        const ang = Math.atan2(r.dir.y, r.dir.x) * 180 / Math.PI - 90;
+        pair.main.setAngle(ang);
+        pair.copy.setAngle(ang);
+        if (r.dashWarn > 0) {
+          const on = Math.sin(this.foodPulse * 30) > 0;
+          pair.main.setAlpha(on ? 1 : 0.3);
+          pair.copy.setAlpha(on ? 1 : 0.3);
+        } else {
+          pair.main.setAlpha(1);
+          pair.copy.setAlpha(1);
+        }
+      } else if (i === r.cells.length - 1 && prevP) {
+        let dx = p.x - prevP.x;
+        let dy = p.y - prevP.y;
+        if (dx > C.COLS / 2) dx -= C.COLS;
+        else if (dx < -C.COLS / 2) dx += C.COLS;
+        if (dy > C.COLS / 2) dy -= C.COLS;
+        else if (dy < -C.COLS / 2) dy += C.COLS;
+        if (dx !== 0 || dy !== 0) {
+          const ang = Math.atan2(dy, dx) * 180 / Math.PI - 90;
+          pair.main.setAngle(ang);
+          pair.copy.setAngle(ang);
+        }
+      }
+      this.eachWrap(p, (gx, gy, k) => {
+        const img = k === 0 ? pair.main : pair.copy;
+        const pos = this.fx.px(gx, gy);
+        img.setPosition(pos.x, pos.y).setVisible(true);
+      });
+      prevP = p;
+    }
+    for (let j = r.cells.length; j < this.redVis.length; j++) {
+      this.redVis[j].main.setVisible(false);
+      this.redVis[j].copy.setVisible(false);
     }
   }
 
@@ -1188,6 +1450,8 @@ export class ClassicScene extends Phaser.Scene {
     this.renderEnemy(this.state === 'playing' ? Math.min(1, this.enemyAccum / C.BASE_STEP_MS) : 1);
     this.renderGoldEnemy(this.state === 'playing'
       ? Math.min(1, this.goldAccum / (C.BASE_STEP_MS / C.GOLD_SPEED_FACTOR)) : 1);
+    this.renderRedEnemy(this.state === 'playing' && this.redEnemy
+      ? Math.min(1, this.redAccum / (this.redEnemy.dashLeft > 0 ? C.RED_DASH_STEP_MS : C.BASE_STEP_MS)) : 1);
 
     for (const [item, img] of this.itemImgs) {
       let dx = 0;
@@ -1238,9 +1502,43 @@ export class ClassicScene extends Phaser.Scene {
     if (this.goldEnemy) {
       this.goldEnemy.stay -= sec;
       if (this.goldEnemy.stay <= 0) this.goldEscape();
-    } else {
+    } else if (!this.redEnemy) {
       this.goldTimer -= sec;
       if (this.goldTimer <= 0) this.spawnGoldEnemy();
+    }
+
+    // 红蛇：眩晕 / 蓄力预警 / 冲刺冷却
+    if (this.redEnemy) {
+      const r = this.redEnemy;
+      if (r.stun > 0) r.stun = Math.max(0, r.stun - sec);
+      if (r.dashLeft > 0) {
+        // 冲刺中，冷却在冲刺结束时重置
+      } else if (r.dashWarn > 0) {
+        r.dashWarn -= sec;
+        if (r.dashWarn <= 0) {
+          r.dashWarn = 0;
+          r.dashLeft = C.RED_DASH_CELLS;
+        }
+      } else if (r.stun <= 0) {
+        r.dashCooldown -= sec;
+        if (r.dashCooldown <= 0) {
+          r.dashWarn = C.RED_DASH_WARN_S;
+          // 锁定玩家方向主轴（环面最近方向）
+          let dx = this.snake[0].x - r.cells[0].x;
+          let dy = this.snake[0].y - r.cells[0].y;
+          if (dx > C.COLS / 2) dx -= C.COLS;
+          else if (dx < -C.COLS / 2) dx += C.COLS;
+          if (dy > C.COLS / 2) dy -= C.COLS;
+          else if (dy < -C.COLS / 2) dy += C.COLS;
+          r.dashDir = Math.abs(dx) >= Math.abs(dy)
+            ? { x: Math.sign(dx) || 1, y: 0 }
+            : { x: 0, y: Math.sign(dy) || 1 };
+          this.fx.floatText(r.cells[0].x, r.cells[0].y - 0.6, '红蛇蓄力！', '#e63b2e', true);
+        }
+      }
+    } else {
+      this.redTimer -= sec;
+      if (this.redTimer <= 0) this.spawnRedEnemy();
     }
 
     if (this.powerup) {
@@ -1316,11 +1614,25 @@ export class ClassicScene extends Phaser.Scene {
         } else {
           this.goldAccum = 0;
         }
+        // 红色猎蛇：常速同黑蛇，冲刺时每格 70ms
+        if (this.redEnemy) {
+          this.redAccum += dt;
+          while (this.redEnemy) {
+            const rs = this.redEnemy.dashLeft > 0 ? C.RED_DASH_STEP_MS : C.BASE_STEP_MS;
+            if (this.redAccum < rs) break;
+            this.redAccum -= rs;
+            this.moveRedEnemy();
+            if (this.state !== 'playing') break;
+          }
+        } else {
+          this.redAccum = 0;
+        }
       }
     } else {
       this.accum = 0;
       this.enemyAccum = 0;
       this.goldAccum = 0;
+      this.redAccum = 0;
     }
     this.updateTimers(dt);
     this.fx.update(dt);
