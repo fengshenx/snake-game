@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>贪吃蛇 · 街机版</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    /* FIT 居中后两侧留白区：卡通天空 + 硬边白云，替代黑边（design.md §2.1） */
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background:
+        radial-gradient(ellipse 150px 62px at 4% 20%, #ffffff 62%, rgba(255,255,255,0) 63%),
+        radial-gradient(ellipse 210px 84px at 8.5% 17%, #ffffff 62%, rgba(255,255,255,0) 63%),
+        radial-gradient(ellipse 150px 62px at 4.6% 22.5%, #d8e8f0 62%, rgba(216,232,240,0) 63%),
+        radial-gradient(ellipse 130px 56px at 92% 12%, #ffffff 62%, rgba(255,255,255,0) 63%),
+        radial-gradient(ellipse 190px 76px at 96% 9.5%, #ffffff 62%, rgba(255,255,255,0) 63%),
+        radial-gradient(ellipse 130px 56px at 92.6% 14%, #d8e8f0 62%, rgba(216,232,240,0) 63%),
+        radial-gradient(ellipse 140px 58px at 6% 84%, #ffffff 62%, rgba(255,255,255,0) 63%),
+        radial-gradient(ellipse 170px 66px at 94% 88%, #ffffff 62%, rgba(255,255,255,0) 63%),
+        linear-gradient(180deg, #2fa8e0 0%, #8fe0f5 72%, #b8ecff 100%);
+      background-color: #2fa8e0;
+    }
+    #game { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+    canvas { image-rendering: auto; }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
