@@ -52,6 +52,8 @@ export const RED_DASH_WARN_S = 1.0;
 export const RED_DASH_CELLS = 4;
 export const RED_DASH_STEP_MS = 70;
 export const RED_STUN_S = 1.0;
+export const RED_BITE_LEN = 3;
+export const RED_BITE_INVULN_S = 1.2;
 
 export const PALETTE = {
   boardA: 0xfff3d6,

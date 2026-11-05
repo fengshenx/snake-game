@@ -158,7 +158,7 @@ export class ClassicScene extends Phaser.Scene {
       '击杀小黑蛇 +200',
       '金色小蛇 +800，斧头削两节',
       '红色猎蛇 +500，两斧劈死',
-      '红蛇冲刺撞身致命，诱它撞石',
+      '红蛇冲刺咬 3 节，诱它撞石',
     ];
     this.add.text(x, 190, lines.join('\n'), {
       fontFamily: 'sans-serif',
@@ -318,6 +318,7 @@ export class ClassicScene extends Phaser.Scene {
     this.redEnemy = null;
     this.redTimer = 45 + Math.random() * 20;
     this.redAccum = 0;
+    this.playerInvuln = 0;
     this.syncItemVisuals();
     this.hud.setStats(this.score, this.best, this.level);
     this.hud.setEffects(this.effects);
@@ -961,7 +962,7 @@ export class ClassicScene extends Phaser.Scene {
     this.goldTimer = C.GOLD_RESPAWN_MIN + Math.random() * (C.GOLD_RESPAWN_MAX - C.GOLD_RESPAWN_MIN);
   }
 
-  // ---- 红色猎蛇：主动追头；蓄力冲刺撞玩家身体致命；诱导撞石/普通撞身自杀也给分 ----
+  // ---- 红色猎蛇：主动追头；冲刺咬 3 节（归零才致命，护盾只救命）；诱导撞石/普通撞身自杀也给分 ----
   spawnRedEnemy() {
     const DIRS = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }];
     for (let t = 0; t < 60; t++) {
@@ -1098,14 +1099,27 @@ export class ClassicScene extends Phaser.Scene {
       this.resolveRedHeadOn();
     } else if (pi > 0) {
       if (dashing) {
-        // 冲刺撞玩家身体致命，护盾可挡一次（红蛇撞死在护盾上）
-        if (this.effects.shield) {
-          this.effects.shield = 0;
-          this.hud.setEffects(this.effects);
-          this.shieldBreakFx(nh.x, nh.y);
-          this.killRedEnemy('护盾挡下冲刺');
+        // 冲刺咬 3 节（非致命不耗护盾）；咬到归零才致命，护盾只在救命时消耗
+        r.dashLeft = 0;
+        r.dashCooldown = C.RED_DASH_INTERVAL_S;
+        if (this.playerInvuln > 0) return;
+        if (this.snake.length - C.RED_BITE_LEN <= 0) {
+          if (this.effects.shield) {
+            this.effects.shield = 0;
+            this.hud.setEffects(this.effects);
+            this.shieldBreakFx(nh.x, nh.y);
+            this.playerInvuln = C.RED_BITE_INVULN_S;
+          } else {
+            this.gameOver();
+          }
         } else {
-          this.gameOver();
+          this.snake.splice(this.snake.length - C.RED_BITE_LEN, C.RED_BITE_LEN);
+          this.prevSnake = this.snake.map(s => ({ x: s.x, y: s.y }));
+          this.playerInvuln = C.RED_BITE_INVULN_S;
+          this.fx.burst(nh.x, nh.y, [0xe63b2e, 0xff7a5c, 0xffffff]);
+          this.fx.floatText(nh.x, nh.y - 0.6, `被咬掉 ${C.RED_BITE_LEN} 节！`, '#e63b2e', true);
+          this.cameras.main.shake(120, 0.006);
+          beep(200, 0.15, 'sawtooth', 0.12, 90);
         }
       } else {
         this.killRedEnemy();
@@ -1447,6 +1461,14 @@ export class ClassicScene extends Phaser.Scene {
       this.bodyPool[j].copy.setVisible(false);
     }
 
+    // 被红蛇咬后的无敌期：玩家全身闪烁
+    const invAlpha = this.playerInvuln > 0 ? (Math.sin(this.foodPulse * 30) > 0 ? 1 : 0.35) : 1;
+    for (const h of this.headPair) h.setAlpha(invAlpha);
+    for (const b of this.bodyPool) {
+      b.main.setAlpha(invAlpha);
+      b.copy.setAlpha(invAlpha);
+    }
+
     this.renderEnemy(this.state === 'playing' ? Math.min(1, this.enemyAccum / C.BASE_STEP_MS) : 1);
     this.renderGoldEnemy(this.state === 'playing'
       ? Math.min(1, this.goldAccum / (C.BASE_STEP_MS / C.GOLD_SPEED_FACTOR)) : 1);
@@ -1492,6 +1514,7 @@ export class ClassicScene extends Phaser.Scene {
         this.comboTimer = 0;
       }
     }
+    if (this.playerInvuln > 0) this.playerInvuln = Math.max(0, this.playerInvuln - sec);
     this.foodPulse += dt * 0.004;
 
     if (!this.enemy) {
