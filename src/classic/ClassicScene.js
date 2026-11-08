@@ -398,10 +398,10 @@ export class ClassicScene extends Phaser.Scene {
   }
 
   showRankResult(rank) {
-    if (rank === 1) {
-      // 榜首演出：金标题 + 三连彩带 + 上行音
-      this.overlayTitle.setText('荣登榜首！');
-      this.overlayInfo.setText(`得分 ${this.score}\n第 1 名 · 新纪录已入榜`);
+    if (rank <= 3) {
+      // 前三演出：金标题 + 三连彩带 + 上行音
+      this.overlayTitle.setText(rank === 1 ? '荣登榜首！' : '杀入前三！');
+      this.overlayInfo.setText(`得分 ${this.score}\n第 ${rank} 名 · 新纪录已入榜`);
       for (let i = 0; i < 3; i++) {
         this.time.delayedCall(i * 160, () => {
           this.fx.burst(C.COLS / 2 + (i - 1) * 4, C.COLS / 2 - 3, [0xffd94a, 0xff6b9d, 0x7ee787, 0x4fc3f7]);
@@ -409,6 +409,11 @@ export class ClassicScene extends Phaser.Scene {
       }
       beep(660, 0.12, 'triangle', 0.12, 880);
       this.time.delayedCall(120, () => beep(880, 0.18, 'triangle', 0.12, 1320));
+    } else if (rank <= 10) {
+      // 前十一般演出：单次彩带 + 单音
+      this.overlayInfo.setText(`得分 ${this.score}\n第 ${rank} 名 · 跻身前十`);
+      this.fx.burst(C.COLS / 2, C.COLS / 2 - 3, [0xffd94a, 0x7ee787, 0x4fc3f7]);
+      beep(660, 0.14, 'triangle', 0.1, 880);
     } else {
       this.overlayInfo.setText(`得分 ${this.score}\n第 ${rank} 名 · 已入排行榜`);
     }
