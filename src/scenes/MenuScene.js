@@ -40,6 +40,7 @@ export class MenuScene extends Phaser.Scene {
 
     this.makeButton(width / 2, height * 0.51, '经典模式', () => this.scene.start('Classic'));
     this.makeButton(width / 2, height * 0.645, '闯关模式（开发中）', null);
+    this.makeButton(width / 2, height * 0.78, '排行榜', () => this.scene.start('Leaderboard'));
 
     displayText(this, width / 2, height * 0.9, '方向键 / WASD 移动 · 空格开始 · R 重开', 34).setOrigin(0.5);
 

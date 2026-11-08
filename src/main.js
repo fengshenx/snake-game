@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene.js';
 import { MenuScene } from './scenes/MenuScene.js';
 import { ClassicScene } from './classic/ClassicScene.js';
+import { LeaderboardScene } from './scenes/LeaderboardScene.js';
 
 // 渲染基准 2048×1280（Retina 下按 1024×640 CSS 显示，保证清晰度），FIT 自适应窗口
 new Phaser.Game({
@@ -19,5 +20,5 @@ new Phaser.Game({
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: [BootScene, MenuScene, ClassicScene],
+  scene: [BootScene, MenuScene, ClassicScene, LeaderboardScene],
 });

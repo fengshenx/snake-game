@@ -4,6 +4,7 @@ import { beep, ensureAudio } from '../core/audio.js';
 import { EffectManager } from '../fx/effects.js';
 import { Hud, displayText } from '../ui/hud.js';
 import { EnemyManager } from './enemies/index.js';
+import { qualifies, addScore, getLastName, setLastName } from '../core/leaderboard.js';
 
 // 经典模式：规则与 legacy/classic-v1.html 一一对应（常量见 core/constants.js）
 export class ClassicScene extends Phaser.Scene {
@@ -303,6 +304,7 @@ export class ClassicScene extends Phaser.Scene {
     this.effects = { slow: 0, double: 0, shield: 0 };
     this.combo = 0;
     this.comboTimer = 0;
+    this.maxCombo = 0;
     this.foods = [];
     this.hitStop = 0;
     this.foodPulse = 0;
@@ -339,6 +341,77 @@ export class ClassicScene extends Phaser.Scene {
     this.showOverlay('over');
     beep(300, 0.15, 'square', 0.1, 120);
     this.time.delayedCall(150, () => beep(200, 0.35, 'square', 0.1, 70));
+    this.maybeLeaderboard();
+  }
+
+  // 进榜则弹名字输入（DOM 输入框，支持中文输入法），保存后展示名次
+  async maybeLeaderboard() {
+    const score = this.score;
+    if (this.state !== 'over' || !(await qualifies(score))) return;
+    if (this.state !== 'over') return;
+    const lastName = await getLastName();
+    if (this.state !== 'over') return;
+    this.showNameEntry(lastName, async (name) => {
+      const entry = { name, score, level: this.level, maxCombo: this.maxCombo, date: Date.now() };
+      const rank = await addScore(entry);
+      setLastName(name);
+      if (this.state !== 'over') return;
+      this.showRankResult(rank);
+    });
+  }
+
+  showNameEntry(lastName, onSubmit) {
+    this.nameEntryOpen = true;
+    const div = document.createElement('div');
+    div.style.cssText = 'position:fixed;left:50%;top:64%;transform:translate(-50%,-50%);z-index:10;'
+      + 'background:#fff8e8;border:5px solid #5a3210;border-radius:20px;padding:26px 34px;'
+      + 'text-align:center;font-family:sans-serif;box-shadow:8px 10px 0 rgba(90,50,16,.25)';
+    const tip = document.createElement('div');
+    tip.textContent = '进入排行榜！留个名字';
+    tip.style.cssText = 'font-size:26px;font-weight:bold;color:#5a3210;margin-bottom:14px';
+    const input = document.createElement('input');
+    input.maxLength = 12;
+    input.value = lastName;
+    input.placeholder = '玩家';
+    input.style.cssText = 'font-size:26px;padding:10px 14px;border:3px solid #5a3210;'
+      + 'border-radius:12px;width:260px;text-align:center;outline:none';
+    const btn = document.createElement('button');
+    btn.textContent = '确定';
+    btn.style.cssText = 'font-size:26px;font-weight:bold;margin-left:12px;padding:10px 22px;'
+      + 'background:#ffd94a;border:3px solid #9c5a00;border-radius:12px;cursor:pointer;color:#5a3210';
+    div.append(tip, input, btn);
+    document.body.appendChild(div);
+    input.focus();
+    input.select();
+    const submit = () => {
+      const name = input.value.trim() || '玩家';
+      div.remove();
+      this.nameEntryOpen = false;
+      onSubmit(name);
+    };
+    btn.addEventListener('click', submit);
+    // 阻止冒泡：输入期间不触发游戏的 R/空格等快捷键
+    div.addEventListener('keydown', e => e.stopPropagation());
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') submit();
+    });
+  }
+
+  showRankResult(rank) {
+    if (rank === 1) {
+      // 榜首演出：金标题 + 三连彩带 + 上行音
+      this.overlayTitle.setText('荣登榜首！');
+      this.overlayInfo.setText(`得分 ${this.score}\n第 1 名 · 新纪录已入榜`);
+      for (let i = 0; i < 3; i++) {
+        this.time.delayedCall(i * 160, () => {
+          this.fx.burst(C.COLS / 2 + (i - 1) * 4, C.COLS / 2 - 3, [0xffd94a, 0xff6b9d, 0x7ee787, 0x4fc3f7]);
+        });
+      }
+      beep(660, 0.12, 'triangle', 0.12, 880);
+      this.time.delayedCall(120, () => beep(880, 0.18, 'triangle', 0.12, 1320));
+    } else {
+      this.overlayInfo.setText(`得分 ${this.score}\n第 ${rank} 名 · 已入排行榜`);
+    }
   }
 
   togglePause() {
@@ -423,6 +496,7 @@ export class ClassicScene extends Phaser.Scene {
 
   comboScore(base) {
     this.combo++;
+    if (this.combo > this.maxCombo) this.maxCombo = this.combo;
     this.comboTimer = C.COMBO_WINDOW;
     const bonus = this.combo > 1 ? (this.combo - 1) * C.COMBO_BONUS_STEP : 0;
     const gain = (base + (this.level - 1) * C.LEVEL_SCORE_STEP + bonus)
@@ -867,6 +941,7 @@ export class ClassicScene extends Phaser.Scene {
       ArrowRight: { x: 1, y: 0 }, KeyD: { x: 1, y: 0 },
     };
     this.input.keyboard.on('keydown', (e) => {
+      if (this.nameEntryOpen) return;
       if (e.code === 'Space') {
         if (this.state === 'start') this.startGame();
         else if (this.state !== 'over') this.togglePause();
