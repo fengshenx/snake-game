@@ -239,21 +239,32 @@ export class ClassicScene extends Phaser.Scene {
     const { width, height } = this.scale;
     this.overlay = this.add.container(0, 0).setDepth(20);
     const dim = this.add.rectangle(width / 2, height / 2, width, height, 0x1a3a5a, 0.55);
+    // 收窄的贴纸卡片（明显窄于棋盘），投影 + 渐变 + 描边 + 顶部高光
+    const pw = 760;
+    const ph = 560;
+    const px = width / 2 - pw / 2;
+    const py = height * 0.22;
     const panelG = this.add.graphics();
-    panelG.fillStyle(0xfff8e8, 1);
-    panelG.fillRoundedRect(width / 2 - 540, height * 0.28, 1080, 520, 48);
+    panelG.fillStyle(0x9c7a48, 1);
+    panelG.fillRoundedRect(px + 10, py + 12, pw, ph, 44);
+    panelG.fillGradientStyle(0xffffff, 0xffffff, 0xffeed6, 0xffeed6, 1);
+    panelG.fillRoundedRect(px, py, pw, ph, 44);
     panelG.lineStyle(8, 0x5a3210, 1);
-    panelG.strokeRoundedRect(width / 2 - 540, height * 0.28, 1080, 520, 48);
-    this.overlayTitle = displayText(this, width / 2, height * 0.38, '', 96).setOrigin(0.5);
-    this.overlayInfo = this.add.text(width / 2, height * 0.55, '', {
-      fontFamily: 'sans-serif', fontSize: '42px', color: '#5a3210', align: 'center',
-      lineSpacing: 16,
+    panelG.strokeRoundedRect(px, py, pw, ph, 44);
+    panelG.fillStyle(0xffffff, 0.75);
+    panelG.fillRoundedRect(px + 22, py + 14, pw - 44, 16, 8);
+    this.overlayTitle = displayText(this, width / 2, height * 0.32, '', 76).setOrigin(0.5);
+    // 超大分数（仅结算态显示，计数滚动）
+    this.overlayScore = displayText(this, width / 2, height * 0.47, '', 150).setOrigin(0.5);
+    this.overlayInfo = this.add.text(width / 2, height * 0.60, '', {
+      fontFamily: 'sans-serif', fontSize: '40px', color: '#5a3210', align: 'center',
+      lineSpacing: 14,
     }).setOrigin(0.5);
     this.overlayHint = this.add.text(width / 2, height * 0.85, '', {
       fontFamily: 'sans-serif', fontSize: '32px', color: '#ffffff',
       stroke: '#2a4a70', strokeThickness: 8,
     }).setOrigin(0.5);
-    this.overlay.add([dim, panelG, this.overlayTitle, this.overlayInfo, this.overlayHint]);
+    this.overlay.add([dim, panelG, this.overlayTitle, this.overlayScore, this.overlayInfo, this.overlayHint]);
   }
 
   showOverlay(name) {
@@ -262,6 +273,12 @@ export class ClassicScene extends Phaser.Scene {
       return;
     }
     this.overlay.setVisible(true);
+    this.overlayScore.setVisible(name === 'over');
+    // 入场：卡片淡入 + 标题弹入
+    this.overlay.setAlpha(0);
+    this.tweens.add({ targets: this.overlay, alpha: 1, duration: 220 });
+    this.overlayTitle.setScale(1.6);
+    this.tweens.add({ targets: this.overlayTitle, scale: 1, duration: 320, ease: 'back.out' });
     if (name === 'start') {
       this.overlayTitle.setText('贪吃蛇 · 经典模式');
       this.overlayInfo.setText('撞到自己或石头才结束 · 可以穿墙\n别碰小黑蛇的身体，击杀 +200');
@@ -271,11 +288,15 @@ export class ClassicScene extends Phaser.Scene {
       this.overlayInfo.setText('');
       this.overlayHint.setText('按 空格 继续');
     } else if (name === 'over') {
-      this.overlayTitle.setText('游戏结束');
-      this.overlayInfo.setText(this.isNewBest
-        ? `得分 ${this.score}\n新纪录！`
-        : `得分 ${this.score}\n最高分 ${this.best}`);
+      this.overlayTitle.setText(this.isNewBest ? '新纪录！' : '游戏结束');
+      this.overlayInfo.setText(`最高分 ${this.best}`);
       this.overlayHint.setText('按 R 重新开始 · ESC 返回菜单');
+      // 分数从 0 滚动到终值
+      const counter = { v: 0 };
+      this.tweens.add({
+        targets: counter, v: this.score, duration: 650, ease: 'cubic.out',
+        onUpdate: () => this.overlayScore.setText(`${Math.round(counter.v)}`),
+      });
     }
   }
 
