@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """把 AI 生成的 sprite sheet 裁切成独立透明 PNG。
 
-用法: python3 tools/slice_sheet.py <sheet.jpg> <out_dir>
-布局: 4x3 网格，row-major，帧名见 FRAMES。
+用法: python3 tools/slice_sheet.py <sheet.jpg> <out_dir> [cols rows frames逗号分隔]
+布局: 默认 4x3 网格，row-major，帧名见 FRAMES；奖牌横排用 `3 1 medal_gold,medal_silver,medal_bronze`。
 抠图: 从四角 flood-fill 白底 -> alpha 0（物件内部高光不与边缘连通，不受影响）。
 """
 import sys
@@ -16,19 +16,19 @@ FRAMES = [
     "fruit_gold", "power_slow", "power_x3", "power_shield",
     "stone", "gear_magnet", "gear_axe", "deco_lollipop",
 ]
-COLS, ROWS = 4, 3
 KEY = (255, 0, 255)  # 洋红标记背景
 PAD = 10
 
 
-def slice_sheet(src: Path, out_dir: Path) -> None:
+def slice_sheet(src: Path, out_dir: Path, cols: int = 4, rows: int = 3, frames=None) -> None:
+    frames = frames or FRAMES
     img = Image.open(src).convert("RGB")
     w, h = img.size
-    cw, ch = w // COLS, h // ROWS
+    cw, ch = w // cols, h // rows
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    for idx, name in enumerate(FRAMES):
-        cx, cy = (idx % COLS) * cw, (idx // COLS) * ch
+    for idx, name in enumerate(frames):
+        cx, cy = (idx % cols) * cw, (idx // cols) * ch
         cell = img.crop((cx, cy, cx + cw, cy + ch)).convert("RGB")
 
         px = cell.load()
@@ -81,4 +81,7 @@ def slice_sheet(src: Path, out_dir: Path) -> None:
 
 
 if __name__ == "__main__":
-    slice_sheet(Path(sys.argv[1]), Path(sys.argv[2]))
+    cols = int(sys.argv[3]) if len(sys.argv) > 3 else 4
+    rows = int(sys.argv[4]) if len(sys.argv) > 4 else 3
+    frames = sys.argv[5].split(",") if len(sys.argv) > 5 else None
+    slice_sheet(Path(sys.argv[1]), Path(sys.argv[2]), cols, rows, frames)

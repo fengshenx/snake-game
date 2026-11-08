@@ -18,6 +18,9 @@ import stone from './assets/sprites/stone.png';
 import gearMagnet from './assets/sprites/gear_magnet.png';
 import gearAxe from './assets/sprites/gear_axe.png';
 import decoLollipop from './assets/sprites/deco_lollipop.png';
+import medalGold from './assets/sprites/medal_gold.png';
+import medalSilver from './assets/sprites/medal_silver.png';
+import medalBronze from './assets/sprites/medal_bronze.png';
 
 export const ASSETS = [
   { key: 'snake_head', path: snakeHead },
@@ -38,4 +41,7 @@ export const ASSETS = [
   { key: 'gear_magnet', path: gearMagnet },
   { key: 'gear_axe', path: gearAxe },
   { key: 'deco_lollipop', path: decoLollipop },
+  { key: 'medal_gold', path: medalGold },
+  { key: 'medal_silver', path: medalSilver },
+  { key: 'medal_bronze', path: medalBronze },
 ];
