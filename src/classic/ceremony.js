@@ -105,7 +105,7 @@ export class Ceremony {
   showBoard(top5, entry, by) {
     const s = this.scene;
     const { width: W } = s.scale;
-    const bw = 780;
+    const bw = 860;
     const card = s.add.graphics();
     card.fillStyle(0xfff8e8, 0.97);
     card.fillRoundedRect(W / 2 - bw / 2 - 26, by - 22, bw + 52, top5.length * 74 + 44, 26);
@@ -120,13 +120,21 @@ export class Ceremony {
       const row = s.add.container(W / 2 + 600, by + i * 74);
       if (isMe) row.add(s.add.rectangle(0, 26, bw, 66, 0xffd94a, 0.9));
       const style = {
-        fontFamily: 'sans-serif', fontSize: '34px',
+        fontFamily: 'sans-serif', fontSize: '32px',
         color: isMe ? '#9c5a00' : '#5a3210', fontStyle: isMe ? 'bold' : 'normal',
       };
-      row.add(s.add.text(-370, 0, `${i + 1}`, style));
-      row.add(s.add.text(-290, 0, e.name, style));
-      row.add(s.add.text(30, 0, `${e.score}`, style));
-      row.add(s.add.text(220, 0, `Lv.${e.level} · x${e.maxCombo}`, style));
+      // 名次：前三奖牌，其余数字徽章；各列固定槽位、连击右对齐，长名字截断
+      if (i < 3) {
+        const key = ['medal_gold', 'medal_silver', 'medal_bronze'][i];
+        row.add(s.add.image(-386, 26, key).setDisplaySize(44, 60));
+      } else {
+        row.add(s.add.text(-400, 4, `${i + 1}`, style));
+      }
+      const name = e.name.length > 8 ? `${e.name.slice(0, 8)}…` : e.name;
+      row.add(s.add.text(-330, 4, name, style));
+      row.add(s.add.text(10, 4, `${e.score}`, style));
+      row.add(s.add.text(200, 4, `Lv.${e.level}`, style));
+      row.add(s.add.text(400, 4, `x${e.maxCombo}`, style).setOrigin(1, 0));
       this.container.add(row);
       s.tweens.add({ targets: row, x: W / 2, duration: 350, ease: 'back.out', delay: i * 90 });
     });

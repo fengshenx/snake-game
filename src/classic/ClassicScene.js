@@ -386,41 +386,75 @@ export class ClassicScene extends Phaser.Scene {
     });
   }
 
+  // 进榜名字输入：游戏内绘制输入框（贴纸框+闪烁光标+确定钮），隐藏 input 代理以支持中文 IME
   showNameEntry(lastName, onSubmit) {
     this.nameEntryOpen = true;
-    const div = document.createElement('div');
-    div.style.cssText = 'position:fixed;left:50%;top:64%;transform:translate(-50%,-50%);z-index:10;'
-      + 'background:#fff8e8;border:5px solid #5a3210;border-radius:20px;padding:26px 34px;'
-      + 'text-align:center;font-family:sans-serif;box-shadow:8px 10px 0 rgba(90,50,16,.25)';
-    const tip = document.createElement('div');
-    tip.textContent = '进入排行榜！留个名字';
-    tip.style.cssText = 'font-size:26px;font-weight:bold;color:#5a3210;margin-bottom:14px';
+    const { width, height } = this.scale;
+    this.overlayTitle.setText('进入排行榜！');
+    this.overlayScore.setVisible(false);
+    this.overlayInfo.setText(`得分 ${this.score}`);
+    this.overlayHint.setText('输入名字 · Enter 确认');
+
+    const ui = this.add.container(0, 0).setDepth(21);
+    const bx = width / 2;
+    const by = height * 0.47;
+    const bw = 520;
+    const bh = 100;
+    const box = this.add.graphics();
+    box.fillStyle(0xffffff, 1);
+    box.fillRoundedRect(bx - bw / 2, by - bh / 2, bw, bh, 24);
+    box.lineStyle(5, 0xe89b00, 1);
+    box.strokeRoundedRect(bx - bw / 2, by - bh / 2, bw, bh, 24);
+    ui.add(box);
+
+    const nameText = this.add.text(bx, by, '', {
+      fontFamily: 'sans-serif', fontSize: '46px', color: '#5a3210', fontStyle: 'bold',
+    }).setOrigin(0.5);
+    ui.add(nameText);
+    const cursor = this.add.rectangle(bx, by, 4, 52, 0xe89b00);
+    ui.add(cursor);
+    this.tweens.add({ targets: cursor, alpha: 0, duration: 420, yoyo: true, repeat: -1 });
+
+    const refresh = (val) => {
+      nameText.setText(val);
+      nameText.setColor(val ? '#5a3210' : '#c9b18a');
+      if (!val) nameText.setText('玩家');
+      cursor.x = bx + nameText.width / 2 + 10;
+    };
+    refresh(lastName);
+
+    // 确定按钮（金橙胶囊）
+    const btnBg = this.add.image(bx, height * 0.62, 'btn_wide').setDisplaySize(360, 96);
+    const btnTxt = displayText(this, bx, height * 0.62 - 6, '确定', 44).setOrigin(0.5);
+    ui.add([btnBg, btnTxt]);
+
+    // 隐藏 input 代理：中文输入法候选框跟随其位置
     const input = document.createElement('input');
     input.maxLength = 12;
     input.value = lastName;
-    input.placeholder = '玩家';
-    input.style.cssText = 'font-size:26px;padding:10px 14px;border:3px solid #5a3210;'
-      + 'border-radius:12px;width:260px;text-align:center;outline:none';
-    const btn = document.createElement('button');
-    btn.textContent = '确定';
-    btn.style.cssText = 'font-size:26px;font-weight:bold;margin-left:12px;padding:10px 22px;'
-      + 'background:#ffd94a;border:3px solid #9c5a00;border-radius:12px;cursor:pointer;color:#5a3210';
-    div.append(tip, input, btn);
-    document.body.appendChild(div);
+    input.style.cssText = 'position:fixed;left:50%;top:62%;transform:translateX(-50%);'
+      + 'opacity:0.01;width:260px;font-size:30px;z-index:-1;border:none;outline:none;background:transparent';
+    document.body.appendChild(input);
     input.focus();
     input.select();
+
     const submit = () => {
       const name = input.value.trim() || '玩家';
-      div.remove();
+      input.remove();
+      ui.destroy(true);
       this.nameEntryOpen = false;
       onSubmit(name);
     };
-    btn.addEventListener('click', submit);
-    // 阻止冒泡：输入期间不触发游戏的 R/空格等快捷键
-    div.addEventListener('keydown', e => e.stopPropagation());
+    input.addEventListener('input', () => refresh(input.value));
     input.addEventListener('keydown', e => {
+      e.stopPropagation();
       if (e.key === 'Enter') submit();
     });
+    btnBg.setInteractive({ useHandCursor: true });
+    btnBg.on('pointerup', submit);
+    // 输入框点击时重新聚焦代理 input
+    box.setInteractive(new Phaser.Geom.Rectangle(bx - bw / 2, by - bh / 2, bw, bh), Phaser.Geom.Rectangle.Contains);
+    box.on('pointerup', () => input.focus());
   }
 
   togglePause() {
