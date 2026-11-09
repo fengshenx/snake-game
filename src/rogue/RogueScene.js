@@ -28,6 +28,7 @@ export class RogueScene extends ClassicScene {
     this.moltT = 60;
     this.shieldT = 90;
     this.goldRainCount = 0;
+    this.draftedLevels = new Set();
     super.reset();
     this.refreshBuildBar();
   }
@@ -41,7 +42,7 @@ export class RogueScene extends ClassicScene {
     super.showOverlay(name);
     if (name === 'start') {
       this.overlayTitle.setText('贪吃蛇 · 无尽模式');
-      this.overlayInfo.setText('每 5 级三选一强化，构筑你的流派\n空格 时停 · 连吃攒狂热条 · P 暂停');
+      this.overlayInfo.setText('每 5 级三选一强化，构筑你的流派\n5 级可解锁空格时停 · 连吃攒狂热条 · P 暂停');
     }
   }
 
@@ -134,9 +135,11 @@ export class RogueScene extends ClassicScene {
   }
 
   onLevelUp(level) {
+    if (this.state !== 'playing' || this.draftedLevels.has(level)) return;
     if (!DRAFT_LEVELS.includes(level) || this.ownedBuffs.length >= 8) return;
     const options = rollOptions(this.ownedBuffs.map(b => b.id));
     if (!options.length) return;
+    this.draftedLevels.add(level);
     this.state = 'draft';
     this.draft = createDraft(this, {
       options,
@@ -157,7 +160,7 @@ export class RogueScene extends ClassicScene {
   }
 
   onSkill() {
-    if (this.skillCd > 0) return;
+    if (!this.m('timeStop') || this.skillCd > 0) return;
     this.stopT = 3 + this.m('stopPlus');
     this.skillCd = 20 * Math.pow(0.75, this.m('stopCd'));
     this.fx.shockwave(this.snake[0].x, this.snake[0].y, '#7ec8ff');
@@ -199,15 +202,34 @@ export class RogueScene extends ClassicScene {
     this.refreshFrenzyBar();
   }
 
-  // ---- 构筑栏 / 狂热条 / 时停 CD ----
+  // ---- 构筑栏（右侧）/ 技能卡 + 狂热条（左侧贴纸，depth 20 压过装饰）----
   makeRogueHud() {
     const { width: W } = this.scale;
     this.buildTexts = [];
-    this.buildTitle = displayText(this, W - 420 + 156, 640, '本局构筑', 36).setOrigin(0.5).setDepth(4);
-    this.frenzyBg = this.add.graphics().setDepth(4);
-    this.frenzyTxt = displayText(this, W / 2, this.oy + this.boardPx + 52, '', 32).setOrigin(0.5).setDepth(4);
-    this.skillTxt = displayText(this, W - 420 + 156, 600, '', 32).setOrigin(0.5).setDepth(4);
+    this.buildTitle = displayText(this, W - 420 + 156, 640, '本局构筑', 36).setOrigin(0.5).setDepth(20);
+
+    // 左侧技能卡
+    const g = this.add.graphics().setDepth(20);
+    g.fillStyle(0x9c7a48, 1);
+    g.fillRoundedRect(64, 574, 300, 190, 26);
+    g.fillStyle(0xfff8e8, 1);
+    g.fillRoundedRect(60, 570, 300, 190, 26);
+    g.lineStyle(5, 0x5a3210, 1);
+    g.strokeRoundedRect(60, 570, 300, 190, 26);
+    displayText(this, 210, 612, '时停 [空格]', 40).setOrigin(0.5).setDepth(20);
+    this.skillStateTxt = this.add.text(210, 696, '', {
+      fontFamily: 'sans-serif', fontSize: '40px', color: '#2b8fd6', fontStyle: 'bold',
+      align: 'center', wordWrap: { width: 280 },
+    }).setOrigin(0.5).setDepth(20);
+
+    // 左侧狂热条
+    displayText(this, 210, 836, '狂热', 36).setOrigin(0.5).setDepth(20);
+    this.frenzyBg = this.add.graphics().setDepth(20);
+    this.frenzyTxt = this.add.text(210, 936, '', {
+      fontFamily: 'sans-serif', fontSize: '30px', color: '#5a3210', fontStyle: 'bold',
+    }).setOrigin(0.5).setDepth(20);
     this.refreshBuildBar();
+    this.refreshFrenzyBar();
   }
 
   refreshBuildBar() {
@@ -227,19 +249,36 @@ export class RogueScene extends ClassicScene {
 
   refreshFrenzyBar() {
     if (!this.frenzyBg) return;
-    const { width: W } = this.scale;
-    const x = this.ox;
-    const y = this.oy + this.boardPx + 30;
-    const w = this.boardPx;
+    const x = 60;
+    const y = 880;
+    const w = 300;
     this.frenzyBg.clear();
-    this.frenzyBg.fillStyle(0x5a3210, 0.85);
-    this.frenzyBg.fillRoundedRect(x - 4, y - 4, w + 8, 24, 12);
+    this.frenzyBg.fillStyle(0x5a3210, 0.9);
+    this.frenzyBg.fillRoundedRect(x - 4, y - 4, w + 8, 40, 18);
+    this.frenzyBg.fillStyle(0x2a1a08, 1);
+    this.frenzyBg.fillRoundedRect(x, y, w, 32, 14);
     const ratio = this.frenzyT > 0 ? this.frenzyT / (5 + 2 * this.m('frenzyPlus')) : this.frenzy / 100;
     if (ratio > 0) {
       this.frenzyBg.fillStyle(this.frenzyT > 0 ? 0xb054c9 : 0xffc933, 1);
-      this.frenzyBg.fillRoundedRect(x, y, Math.max(12, w * Math.min(1, ratio)), 16, 8);
+      this.frenzyBg.fillRoundedRect(x + 3, y + 3, Math.max(16, (w - 6) * Math.min(1, ratio)), 26, 11);
     }
-    this.frenzyTxt.setText(this.frenzyT > 0 ? `狂热中 ${this.frenzyT.toFixed(1)}s · 双倍分` : '狂热条');
-    this.skillTxt?.setText(this.stopT > 0 ? '时停中！' : this.skillCd > 0 ? `时停 ${Math.ceil(this.skillCd)}s` : '空格 时停就绪');
+    this.frenzyTxt.setText(this.frenzyT > 0
+      ? `狂热 ${this.frenzyT.toFixed(1)}s · 双倍分`
+      : `${Math.floor(this.frenzy)} / 100`);
+    if (this.skillStateTxt) {
+      if (!this.m('timeStop')) {
+        this.skillStateTxt.setText('未解锁\n(选卡获得)');
+        this.skillStateTxt.setColor('#7a8a99');
+      } else if (this.stopT > 0) {
+        this.skillStateTxt.setText(`时停中 ${this.stopT.toFixed(1)}s`);
+        this.skillStateTxt.setColor('#b054c9');
+      } else if (this.skillCd > 0) {
+        this.skillStateTxt.setText(`冷却 ${Math.ceil(this.skillCd)}s`);
+        this.skillStateTxt.setColor('#e8721c');
+      } else {
+        this.skillStateTxt.setText('就绪！');
+        this.skillStateTxt.setColor('#2b8fd6');
+      }
+    }
   }
 }

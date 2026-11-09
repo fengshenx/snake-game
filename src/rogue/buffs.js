@@ -20,16 +20,23 @@ export const BUFFS = [
   { id: 'gamble', name: '豪赌', desc: '所有得分 +40%，石头生成 x2', color: '#e63b2e' },
   { id: 'frenzyCore', name: '狂热核心', desc: '狂热条积攒 +50%', color: '#b054c9' },
   { id: 'frenzyPlus', name: '狂热延长', desc: '狂热持续 +2 秒', color: '#b054c9' },
-  { id: 'stopPlus', name: '时停延长', desc: '空格时停持续 +1 秒', color: '#b054c9' },
-  { id: 'stopCd', name: '冷却缩减', desc: '时停冷却 -25%', color: '#b054c9' },
-  { id: 'stopEcho', name: '时空回响', desc: '时停结束后 3 秒得分 +30%', color: '#b054c9' },
+  { id: 'stopPlus', name: '时停延长', desc: '空格时停持续 +1 秒', color: '#b054c9', requires: 'timeStop' },
+  { id: 'stopCd', name: '冷却缩减', desc: '时停冷却 -25%', color: '#b054c9', requires: 'timeStop' },
+  { id: 'stopEcho', name: '时空回响', desc: '时停结束后 3 秒得分 +30%', color: '#b054c9', requires: 'timeStop' },
+  { id: 'timeStop', name: '时空掌控', desc: '解锁空格技能：时停 3 秒，冷却 20 秒', color: '#b054c9' },
 ];
 
 export const DRAFT_LEVELS = [5, 10, 15, 20, 25, 30, 35, 40];
 
 export function rollOptions(ownedIds, n = 3) {
-  const pool = BUFFS.filter(b => !ownedIds.includes(b.id));
+  const pool = BUFFS.filter(b => !ownedIds.includes(b.id)
+    && (!b.requires || ownedIds.includes(b.requires)));
   const out = [];
+  // 首次三选一必含"时空掌控"，保证时停技能可解锁
+  if (!ownedIds.includes('timeStop')) {
+    const i = pool.findIndex(b => b.id === 'timeStop');
+    if (i >= 0) out.push(pool.splice(i, 1)[0]);
+  }
   while (out.length < n && pool.length) {
     const i = Math.floor(Math.random() * pool.length);
     out.push(pool.splice(i, 1)[0]);
