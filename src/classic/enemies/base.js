@@ -192,16 +192,21 @@ export class EnemySnake {
   }
 
   makeVisuals() {
-    const s = this.scene;
-    const [head, body, tail] = this.cfg.textures;
     this.vis = [];
-    for (let i = 0; i < this.cfg.len; i++) {
-      const key = i === 0 ? head : i === this.cfg.len - 1 ? tail : body;
+    this.ensureVis(this.cfg.len);
+  }
+
+  // 视觉池按需扩容：红蛇吃果子长节会超过初始长度，不扩容渲染会读 undefined 卡死
+  ensureVis(n) {
+    const s = this.scene;
+    const [head, body] = this.cfg.textures;
+    while (this.vis.length < n) {
+      const i = this.vis.length;
       const size = s.cell * (i === 0 ? 1.12 : 1.1);
       const depth = i === 0 ? this.cfg.depthHead : this.cfg.depthBody;
-      const main = s.add.image(0, 0, key)
+      const main = s.add.image(0, 0, i === 0 ? head : body)
         .setDisplaySize(size, size).setDepth(depth).setVisible(false).setMask(s.boardMask);
-      const copy = s.add.image(0, 0, key)
+      const copy = s.add.image(0, 0, i === 0 ? head : body)
         .setDisplaySize(size, size).setDepth(depth).setVisible(false).setMask(s.boardMask);
       if (this.cfg.tint) {
         main.setTint(this.cfg.tint);
@@ -219,6 +224,7 @@ export class EnemySnake {
       }
       return;
     }
+    this.ensureVis(this.cells.length);
     const s = this.scene;
     const mix = playing ? Math.min(1, this.accum / this.stepMs()) : 1;
     const [headTex, bodyTex, tailTex] = this.cfg.textures;
