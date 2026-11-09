@@ -53,7 +53,7 @@ export class RogueScene extends ClassicScene {
     return [
       { heading: '无尽模式', color: '#b054c9', lines: [
         '每 5 级三选一强化，40 级后共 8 张成型',
-        '连吃攒狂热条：满条 5 秒双倍分 + 磁吸',
+        '连吃攒狂热条：满条 5 秒无双 = 双倍分 + 加速 + 无限盾斧',
         '时空掌控卡解锁空格时停（3 秒 / 20 秒 CD）',
         '开局 1 护盾 · 每 45 秒自动蛇蜕掉 2 节',
         '蛇身 40 节封顶，到顶吃果不再变长',
@@ -69,8 +69,9 @@ export class RogueScene extends ClassicScene {
   // ---- 构筑钩子 ----
   extraFoods() { return this.m('harvest'); }
   stepScale() {
+    // 狂热不减速反加速 20%：无敌窗口内加速纯爽
     return Math.pow(0.95, this.m('harvest')) * Math.pow(1.08, this.m('timeSlow'))
-      * (this.frenzyT > 0 ? 1.5 : 1);
+      * (this.frenzyT > 0 ? 0.85 : 1);
   }
   stoneScale() { return 0.7 * Math.pow(0.7, this.m('mason')) * Math.pow(2, this.m('gamble')); }
   stoneTtl() { return 45; }
@@ -99,6 +100,8 @@ export class RogueScene extends ClassicScene {
   }
 
   useAxe() {
+    // 狂热无双：无限斧子，无需装备、不扣耐久
+    if (this.frenzyT > 0) return true;
     if (!this.isEquipped('axe') || this.axeCharges <= 0) return false;
     this.axeCharges--;
     if (this.m('axeRecycle') && Math.random() < 0.5) this.axeCharges++;
@@ -140,7 +143,7 @@ export class RogueScene extends ClassicScene {
         this.frenzy = 0;
         this.frenzyT = 5 + 2 * this.m('frenzyPlus');
         this.fx.shockwave(this.snake[0].x, this.snake[0].y, '#b054c9');
-        this.fx.floatText(this.snake[0].x, this.snake[0].y - 1, '狂热！双倍分 + 磁吸', '#b054c9', true);
+        this.fx.floatText(this.snake[0].x, this.snake[0].y - 1, '狂热无双！', '#b054c9', true);
         beep(660, 0.12, 'triangle', 0.12, 1320);
       }
     }
@@ -195,7 +198,11 @@ export class RogueScene extends ClassicScene {
     if (this.skillCd > 0) this.skillCd = Math.max(0, this.skillCd - sec);
     if (this.stopT > 0) this.stopT = Math.max(0, this.stopT - sec);
     if (hadStop && this.stopT <= 0 && this.m('stopEcho')) this.echoT = 3;
-    if (this.frenzyT > 0) this.frenzyT = Math.max(0, this.frenzyT - sec);
+    if (this.frenzyT > 0) {
+      this.frenzyT = Math.max(0, this.frenzyT - sec);
+      // 狂热无双：无限护盾
+      this.effects.shield = 1;
+    }
     if (this.huntT > 0) this.huntT = Math.max(0, this.huntT - sec);
     if (this.echoT > 0) this.echoT = Math.max(0, this.echoT - sec);
     // 无尽基础蛇蜕：每 45 秒掉 2 节；蛇蜕卡强化为多掉 2 节且 +50 分
@@ -255,6 +262,11 @@ export class RogueScene extends ClassicScene {
       fontFamily: 'sans-serif', fontSize: '26px', color: '#5a3210', fontStyle: 'bold',
     }).setOrigin(1, 0).setDepth(5);
     this.frenzyBg = this.add.graphics().setDepth(5);
+    // 狂热全屏金色脉冲边框
+    this.frenzyGlow = this.add.graphics().setDepth(9);
+    this.frenzyGlow.lineStyle(26, 0xffc933, 1);
+    this.frenzyGlow.strokeRect(13, 13, this.scale.width - 26, this.scale.height - 26);
+    this.frenzyGlow.setAlpha(0);
     this.refreshBuildBar();
     this.refreshFrenzyBar();
   }
@@ -310,6 +322,7 @@ export class RogueScene extends ClassicScene {
     this.frenzyTxt.setText(this.frenzyT > 0
       ? `${this.frenzyT.toFixed(1)}s ×2`
       : `${Math.floor(this.frenzy)}/100`);
+    this.frenzyGlow?.setAlpha(this.frenzyT > 0 ? 0.55 + Math.sin(this.foodPulse * 6) * 0.35 : 0);
     if (this.skillStateTxt) {
       if (!this.m('timeStop')) {
         this.skillStateTxt.setText('未解锁');
