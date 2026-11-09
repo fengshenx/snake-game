@@ -39,10 +39,10 @@ export class MenuScene extends Phaser.Scene {
     displayText(this, width / 2, height * 0.345, '可爱卡通 · 明亮街机风', 46).setOrigin(0.5);
 
     this.makeButton(width / 2, height * 0.51, '经典模式', () => this.scene.start('Classic'));
-    this.makeButton(width / 2, height * 0.645, '闯关模式（开发中）', null);
+    this.makeButton(width / 2, height * 0.645, '无尽模式（开发中）', null);
     this.makeButton(width / 2, height * 0.78, '排行榜', () => this.scene.start('Leaderboard'));
 
-    displayText(this, width / 2, height * 0.9, '方向键 / WASD 移动 · 空格开始 · R 重开', 34).setOrigin(0.5);
+    displayText(this, width / 2, height * 0.9, '方向键 / WASD 移动 · 空格开始 · P 暂停 · R 重开', 34).setOrigin(0.5);
 
     // 地面装饰：全饱和 + 脚下软阴影（蛇 mascot 在右下角探头）
     const props = [

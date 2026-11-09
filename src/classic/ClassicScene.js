@@ -142,7 +142,7 @@ export class ClassicScene extends Phaser.Scene {
     }).setDepth(5);
     const lines = [
       '方向键 / WASD 移动',
-      '空格 开始 / 暂停',
+      '空格 开始 · P 暂停',
       'R 重新开始',
       'ESC 返回菜单',
       '',
@@ -286,7 +286,7 @@ export class ClassicScene extends Phaser.Scene {
     } else if (name === 'paused') {
       this.overlayTitle.setText('暂停');
       this.overlayInfo.setText('');
-      this.overlayHint.setText('按 空格 继续');
+      this.overlayHint.setText('按 P 继续');
     } else if (name === 'over') {
       this.overlayTitle.setText(this.isNewBest ? '新纪录！' : '游戏结束');
       this.overlayInfo.setText(`最高分 ${this.best}`);
@@ -380,6 +380,9 @@ export class ClassicScene extends Phaser.Scene {
     if (this.state !== 'over') return;
     this.ceremony = new Ceremony(this, rank, entry);
   }
+
+  // 空格技能：经典无技能，无尽模式覆盖为时停
+  onSkill() {}
 
   togglePause() {
     if (this.state === 'playing') {
@@ -902,7 +905,11 @@ export class ClassicScene extends Phaser.Scene {
       if (this.nameEntryOpen) return;
       if (e.code === 'Space') {
         if (this.state === 'start') this.startGame();
-        else if (this.state !== 'over') this.togglePause();
+        else if (this.state === 'playing') this.onSkill();
+        return;
+      }
+      if (e.code === 'KeyP') {
+        if (this.state === 'playing' || this.state === 'paused') this.togglePause();
         return;
       }
       if (e.code === 'KeyR') {
