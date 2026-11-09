@@ -221,26 +221,31 @@ export class RogueScene extends ClassicScene {
     this.sideHint?.destroy();
     this.buildTexts = [];
 
-    // 左侧技能卡
-    const g = this.add.graphics().setDepth(20);
+    // 左侧"无尽状态卡"：与 HUD 同宽（420），位于装备栏之下，整合时停 + 狂热
+    const g = this.add.graphics().setDepth(4);
     g.fillStyle(0x9c7a48, 1);
-    g.fillRoundedRect(64, 574, 300, 190, 26);
-    g.fillStyle(0xfff8e8, 1);
-    g.fillRoundedRect(60, 570, 300, 190, 26);
+    g.fillRoundedRect(48, 1050, 420, 190, 24);
+    g.fillGradientStyle(0xffffff, 0xffffff, 0xffeed6, 0xffeed6, 1);
+    g.fillRoundedRect(40, 1040, 420, 190, 24);
     g.lineStyle(5, 0x5a3210, 1);
-    g.strokeRoundedRect(60, 570, 300, 190, 26);
-    displayText(this, 210, 612, '时停 [空格]', 40).setOrigin(0.5).setDepth(20);
-    this.skillStateTxt = this.add.text(210, 696, '', {
-      fontFamily: 'sans-serif', fontSize: '40px', color: '#2b8fd6', fontStyle: 'bold',
-      align: 'center', wordWrap: { width: 280 },
-    }).setOrigin(0.5).setDepth(20);
+    g.strokeRoundedRect(40, 1040, 420, 190, 24);
+    g.fillStyle(0xffffff, 0.75);
+    g.fillRoundedRect(58, 1049, 384, 14, 7);
 
-    // 左侧狂热条
-    displayText(this, 210, 836, '狂热', 36).setOrigin(0.5).setDepth(20);
-    this.frenzyBg = this.add.graphics().setDepth(20);
-    this.frenzyTxt = this.add.text(210, 936, '', {
-      fontFamily: 'sans-serif', fontSize: '30px', color: '#5a3210', fontStyle: 'bold',
-    }).setOrigin(0.5).setDepth(20);
+    this.add.text(64, 1062, '时停 [空格]', {
+      fontFamily: 'sans-serif', fontSize: '28px', color: '#8a6a48', fontStyle: 'bold',
+    }).setDepth(5);
+    this.skillStateTxt = this.add.text(436, 1058, '', {
+      fontFamily: 'sans-serif', fontSize: '34px', color: '#2b8fd6', fontStyle: 'bold',
+    }).setOrigin(1, 0).setDepth(5);
+
+    this.add.text(64, 1120, '狂热', {
+      fontFamily: 'sans-serif', fontSize: '26px', color: '#8a6a48', fontStyle: 'bold',
+    }).setDepth(5);
+    this.frenzyTxt = this.add.text(436, 1122, '', {
+      fontFamily: 'sans-serif', fontSize: '26px', color: '#5a3210', fontStyle: 'bold',
+    }).setOrigin(1, 0).setDepth(5);
+    this.frenzyBg = this.add.graphics().setDepth(5);
     this.refreshBuildBar();
     this.refreshFrenzyBar();
   }
@@ -280,31 +285,31 @@ export class RogueScene extends ClassicScene {
 
   refreshFrenzyBar() {
     if (!this.frenzyBg) return;
-    const x = 60;
-    const y = 880;
-    const w = 300;
+    const x = 64;
+    const y = 1164;
+    const w = 372;
     this.frenzyBg.clear();
-    this.frenzyBg.fillStyle(0x5a3210, 0.9);
-    this.frenzyBg.fillRoundedRect(x - 4, y - 4, w + 8, 40, 18);
-    this.frenzyBg.fillStyle(0x2a1a08, 1);
-    this.frenzyBg.fillRoundedRect(x, y, w, 32, 14);
+    this.frenzyBg.fillStyle(0xe8d8b8, 1);
+    this.frenzyBg.fillRoundedRect(x, y, w, 30, 12);
+    this.frenzyBg.lineStyle(3, 0x5a3210, 0.7);
+    this.frenzyBg.strokeRoundedRect(x, y, w, 30, 12);
     const ratio = this.frenzyT > 0 ? this.frenzyT / (5 + 2 * this.m('frenzyPlus')) : this.frenzy / 100;
     if (ratio > 0) {
       this.frenzyBg.fillStyle(this.frenzyT > 0 ? 0xb054c9 : 0xffc933, 1);
-      this.frenzyBg.fillRoundedRect(x + 3, y + 3, Math.max(16, (w - 6) * Math.min(1, ratio)), 26, 11);
+      this.frenzyBg.fillRoundedRect(x + 3, y + 3, Math.max(14, (w - 6) * Math.min(1, ratio)), 24, 10);
     }
     this.frenzyTxt.setText(this.frenzyT > 0
-      ? `狂热 ${this.frenzyT.toFixed(1)}s · 双倍分`
-      : `${Math.floor(this.frenzy)} / 100`);
+      ? `${this.frenzyT.toFixed(1)}s ×2`
+      : `${Math.floor(this.frenzy)}/100`);
     if (this.skillStateTxt) {
       if (!this.m('timeStop')) {
-        this.skillStateTxt.setText('未解锁\n(选卡获得)');
+        this.skillStateTxt.setText('未解锁');
         this.skillStateTxt.setColor('#7a8a99');
       } else if (this.stopT > 0) {
-        this.skillStateTxt.setText(`时停中 ${this.stopT.toFixed(1)}s`);
+        this.skillStateTxt.setText(`时停 ${this.stopT.toFixed(1)}s`);
         this.skillStateTxt.setColor('#b054c9');
       } else if (this.skillCd > 0) {
-        this.skillStateTxt.setText(`冷却 ${Math.ceil(this.skillCd)}s`);
+        this.skillStateTxt.setText(`${Math.ceil(this.skillCd)}s`);
         this.skillStateTxt.setColor('#e8721c');
       } else {
         this.skillStateTxt.setText('就绪！');
