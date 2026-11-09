@@ -6,6 +6,7 @@ import { Hud, displayText } from '../ui/hud.js';
 import { EnemyManager } from './enemies/index.js';
 import { qualifies, addScore } from '../core/leaderboard.js';
 import { Ceremony } from './ceremony.js';
+import { createHelpDialog } from '../ui/helpDialog.js';
 
 // 经典模式：规则与 legacy/classic-v1.html 一一对应（常量见 core/constants.js）
 export class ClassicScene extends Phaser.Scene {
@@ -137,37 +138,53 @@ export class ClassicScene extends Phaser.Scene {
     g.strokeRoundedRect(x - 28, 104, 408, 840, 26);
     g.fillStyle(0xffffff, 0.75);
     g.fillRoundedRect(x - 28 + 18, 104 + 10, 408 - 36, 16, 8);
-    this.add.text(x, 130, '操作', {
+    this.add.text(x + 24, 130, '本局构筑', {
       fontFamily: 'sans-serif', fontSize: '34px', color: '#5a3210', fontStyle: 'bold',
     }).setDepth(5);
-    const lines = [
-      '方向键 / WASD 移动',
-      '空格 开始 · P 暂停',
-      'R 重新开始',
-      'ESC 返回菜单',
-      '',
-      '撞到自己或石头才结束',
-      '可以穿墙，从另一侧出来',
-      '',
-      '吃果子涨分、连击有加成',
-      '金苹果 +50，限时消失',
-      '磁铁：面前三格拾取',
-      '斧头：撞石头直接劈碎',
-      '护盾：挡一次致命伤害',
-      '',
-      '小黑蛇：会躲你，撞它身体会死',
-      '头碰头谁短谁死，斧头可劈它',
-      '击杀小黑蛇 +200',
-      '金色小蛇 +800，斧头削两节',
-      '红色猎蛇 +500，两斧劈死',
-      '红蛇抢食长大，别让它抢金果',
-    ];
-    this.add.text(x, 190, lines.join('\n'), {
-      fontFamily: 'sans-serif',
-      fontSize: '27px',
-      color: '#5a3210',
-      lineSpacing: 12,
+    this.sideHint = this.add.text(x + 24, 210, '经典模式 · 纯粹街机\n\n无强化、无技能\n刷新你的最高分\n\n点左上角 ? 查看玩法', {
+      fontFamily: 'sans-serif', fontSize: '28px', color: '#8a6a40', lineSpacing: 12,
     }).setDepth(5);
+  }
+
+  // 帮助内容（帮助按钮 Dialog 展示；无尽模式覆盖追加）
+  helpSections() {
+    return [
+      { heading: '操作', color: '#2b8fd6', lines: [
+        '方向键 / WASD 移动 · 空格 开始',
+        'P 暂停 · R 重新开始 · ESC 返回菜单',
+      ] },
+      { heading: '规则', color: '#3f9a34', lines: [
+        '撞到自己或石头才结束，可以穿墙',
+        '吃果子涨分，8 秒内连吃有连击加成',
+        '金苹果 +50，限时消失',
+      ] },
+      { heading: '道具与装备', color: '#e89b00', lines: [
+        '磁铁：面前三格拾取',
+        '斧头：撞石头直接劈碎',
+        '护盾：挡一次致命伤害',
+      ] },
+      { heading: '敌蛇（同场至多一条）', color: '#e63b2e', lines: [
+        '小黑蛇 +200：会躲你，撞它身体会死',
+        '金色小蛇 +800：更快，18 秒逃走，斧头削两节',
+        '红色抢食蛇 +500：抢你的果子长大，两斧劈死',
+        '头碰头谁短谁死，斧头可劈它们',
+      ] },
+    ];
+  }
+
+  openHelp() {
+    if (this.helpOpen) return;
+    this.helpOpen = true;
+    this.prevState = this.state;
+    if (this.state === 'playing') this.state = 'help';
+    this.helpDialog = createHelpDialog(this, {
+      sections: this.helpSections(),
+      onClose: () => {
+        this.helpOpen = false;
+        this.helpDialog = null;
+        if (this.state === 'help') this.state = this.prevState;
+      },
+    });
   }
 
   // 左上圆形功能钮：返回菜单 / 暂停（design.md §5.1 圆形功能钮、§5.3 HUD 左上）
@@ -202,6 +219,13 @@ export class ClassicScene extends Phaser.Scene {
     mk(206, 'icon_pause', () => {
       if (this.state === 'playing' || this.state === 'paused') this.togglePause();
     });
+    // 帮助按钮：btn_round + 问号
+    const hb = this.add.image(326, 72, 'btn_round').setDisplaySize(108, 108).setDepth(6);
+    const q = displayText(this, 326, 68, '?', 62).setOrigin(0.5).setDepth(7);
+    hb.setInteractive({ useHandCursor: true });
+    hb.on('pointerover', () => { hb.setScale(hb.scaleX * 1.06); q.setScale(q.scaleX * 1.06); });
+    hb.on('pointerout', () => { hb.setScale(108 / hb.width); q.setScale(1); });
+    hb.on('pointerup', () => this.openHelp());
   }
 
   makeSnakeVisuals() {
@@ -919,7 +943,7 @@ export class ClassicScene extends Phaser.Scene {
       this.accum = 0;
       this.enemies.clearAccum();
     }
-    if (this.state !== 'draft') this.updateTimers(dt);
+    if (this.state !== 'draft' && this.state !== 'help') this.updateTimers(dt);
     this.fx.update(dt);
     this.renderWorld();
   }
@@ -932,7 +956,7 @@ export class ClassicScene extends Phaser.Scene {
       ArrowRight: { x: 1, y: 0 }, KeyD: { x: 1, y: 0 },
     };
     this.input.keyboard.on('keydown', (e) => {
-      if (this.nameEntryOpen) return;
+      if (this.nameEntryOpen || this.helpOpen) return;
       if (e.code === 'Space') {
         if (this.state === 'start') this.startGame();
         else if (this.state === 'playing') this.onSkill();

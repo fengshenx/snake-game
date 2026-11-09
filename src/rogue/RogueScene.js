@@ -1,3 +1,4 @@
+import Phaser from 'phaser';
 import * as C from '../core/constants.js';
 import { beep } from '../core/audio.js';
 import { displayText } from '../ui/hud.js';
@@ -44,6 +45,18 @@ export class RogueScene extends ClassicScene {
       this.overlayTitle.setText('贪吃蛇 · 无尽模式');
       this.overlayInfo.setText('每 5 级三选一强化，构筑你的流派\n5 级可解锁空格时停 · 连吃攒狂热条 · P 暂停');
     }
+  }
+
+  helpSections() {
+    return [
+      { heading: '无尽模式', color: '#b054c9', lines: [
+        '每 5 级三选一强化，40 级后共 8 张成型',
+        '连吃攒狂热条：满条 5 秒双倍分 + 磁吸',
+        '时空掌控卡解锁空格时停（3 秒 / 20 秒 CD）',
+        '斧头 3 耐久用完消失，护盾只免死不截尾',
+      ] },
+      ...super.helpSections(),
+    ];
   }
 
   m(id) { return this.mods[id] || 0; }
@@ -205,8 +218,8 @@ export class RogueScene extends ClassicScene {
   // ---- 构筑栏（右侧）/ 技能卡 + 狂热条（左侧贴纸，depth 20 压过装饰）----
   makeRogueHud() {
     const { width: W } = this.scale;
+    this.sideHint?.destroy();
     this.buildTexts = [];
-    this.buildTitle = displayText(this, W - 420 + 156, 640, '本局构筑', 36).setOrigin(0.5).setDepth(20);
 
     // 左侧技能卡
     const g = this.add.graphics().setDepth(20);
@@ -237,14 +250,32 @@ export class RogueScene extends ClassicScene {
     for (const t of this.buildTexts) t.destroy();
     this.buildTexts = [];
     const { width: W } = this.scale;
-    const lines = this.ownedBuffs.map(b => `${b.name}`);
-    if (this.isEquipped?.('axe')) lines.push(`斧头耐久 ${this.axeCharges}`);
-    lines.slice(0, 10).forEach((s, i) => {
-      const t = this.add.text(W - 420 + 40, 700 + i * 40, s, {
-        fontFamily: 'sans-serif', fontSize: '28px', color: '#5a3210',
-      }).setDepth(4);
-      this.buildTexts.push(t);
-    });
+    const x = W - 420;
+    let y = 196;
+    for (const b of this.ownedBuffs) {
+      const dot = this.add.graphics().setDepth(5);
+      dot.fillStyle(Phaser.Display.Color.HexStringToColor(b.color).color, 1);
+      dot.fillRoundedRect(x + 24, y + 8, 14, 34, 7);
+      this.buildTexts.push(dot);
+      this.buildTexts.push(this.add.text(x + 52, y, b.name, {
+        fontFamily: 'sans-serif', fontSize: '30px', color: '#5a3210', fontStyle: 'bold',
+      }).setDepth(5));
+      this.buildTexts.push(this.add.text(x + 52, y + 40, b.desc, {
+        fontFamily: 'sans-serif', fontSize: '22px', color: '#8a6a40',
+        wordWrap: { width: 300 },
+      }).setDepth(5));
+      y += 92;
+    }
+    if (!this.ownedBuffs.length) {
+      this.buildTexts.push(this.add.text(x + 24, y + 20, '5 级第一次三选一\n构筑你的流派', {
+        fontFamily: 'sans-serif', fontSize: '28px', color: '#8a6a40', lineSpacing: 10,
+      }).setDepth(5));
+    }
+    if (this.isEquipped?.('axe')) {
+      this.buildTexts.push(this.add.text(x + 24, 920, `斧头耐久 ${this.axeCharges}`, {
+        fontFamily: 'sans-serif', fontSize: '30px', color: '#e2477f', fontStyle: 'bold',
+      }).setDepth(5));
+    }
   }
 
   refreshFrenzyBar() {
