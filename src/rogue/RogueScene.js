@@ -69,9 +69,8 @@ export class RogueScene extends ClassicScene {
   // ---- 构筑钩子 ----
   extraFoods() { return this.m('harvest'); }
   stepScale() {
-    // 狂热不减速反加速 20%：无敌窗口内加速纯爽
-    return Math.pow(0.95, this.m('harvest')) * Math.pow(1.08, this.m('timeSlow'))
-      * (this.frenzyT > 0 ? 0.85 : 1);
+    // 狂热不改动速度：保持手感一致
+    return Math.pow(0.95, this.m('harvest')) * Math.pow(1.08, this.m('timeSlow'));
   }
   stoneScale() { return 0.7 * Math.pow(0.7, this.m('mason')) * Math.pow(2, this.m('gamble')); }
   stoneTtl() { return 45; }
