@@ -27,24 +27,26 @@ export function createScoreBoard(scene, { x, y, width = 1160, rowH = 74, visible
   ];
 
   const listC = scene.add.container(x, listY);
-  const maskG = scene.make.graphics();
-  maskG.fillRect(x + 8, listY - 6, width - 16, viewH + 12);
-  listC.setMask(maskG.createGeometryMask());
 
   const nameTexts = new Map();
+  const rows = [];
   entries.forEach((e, i) => {
     const row = scene.add.container(0, i * rowH);
+    rows.push(row);
     const top3 = i < 3;
     const bgColors = [0xffe9a8, 0xe8eef4, 0xf0c8a0];
     const g = scene.add.graphics();
-    g.fillStyle(top3 ? bgColors[i] : 0xffffff, top3 ? 1 : 0.65);
+    g.fillStyle(top3 ? bgColors[i] : 0xffffff, 1);
     g.fillRoundedRect(20, 0, width - 40, rowH - 10, 20);
     if (top3) {
       g.lineStyle(4, 0x5a3210, 0.9);
       g.strokeRoundedRect(20, 0, width - 40, rowH - 10, 20);
+    } else {
+      g.lineStyle(2, 0xe8d4ae, 1);
+      g.strokeRoundedRect(20, 0, width - 40, rowH - 10, 20);
     }
     if (e.date === highlightDate) {
-      g.fillStyle(0xffd94a, 0.95);
+      g.fillStyle(0xffd94a, 1);
       g.fillRoundedRect(20, 0, width - 40, rowH - 10, 20);
       g.lineStyle(4, 0xe89b00, 1);
       g.strokeRoundedRect(20, 0, width - 40, rowH - 10, 20);
@@ -53,7 +55,7 @@ export function createScoreBoard(scene, { x, y, width = 1160, rowH = 74, visible
 
     const style = {
       fontFamily: 'sans-serif', fontSize: top3 ? '36px' : '32px',
-      color: top3 ? '#5a3210' : '#7a5a30', fontStyle: top3 ? 'bold' : 'normal',
+      color: '#5a3210', fontStyle: top3 ? 'bold' : 'normal',
     };
     if (top3) {
       const key = ['medal_gold', 'medal_silver', 'medal_bronze'][i];
@@ -88,6 +90,11 @@ export function createScoreBoard(scene, { x, y, width = 1160, rowH = 74, visible
   const setOffset = (v) => {
     offset = Phaser.Math.Clamp(v, 0, maxOffset);
     listC.y = listY - offset * rowH;
+    // 行可见性过滤：只显示完整落在窗口内的行，保证内容绝不跑出框体
+    rows.forEach((row, i) => {
+      const top = i * rowH - offset * rowH;
+      row.setVisible(top >= -1 && top + rowH <= viewH + 1);
+    });
     if (maxOffset > 0) {
       handle.y = listY + (offset / maxOffset) * (viewH - handleH) + handleH / 2;
     }
@@ -128,7 +135,7 @@ export function createScoreBoard(scene, { x, y, width = 1160, rowH = 74, visible
     },
     destroy() {
       scene.input.off('wheel', onWheel);
-      [card, listC, track, handle, zone, maskG, ...heads].forEach(o => o.destroy());
+      [card, listC, track, handle, zone, ...heads].forEach(o => o.destroy());
     },
   };
 }
