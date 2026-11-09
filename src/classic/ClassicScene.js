@@ -4,7 +4,7 @@ import { beep, ensureAudio } from '../core/audio.js';
 import { EffectManager } from '../fx/effects.js';
 import { Hud, displayText } from '../ui/hud.js';
 import { EnemyManager } from './enemies/index.js';
-import { qualifies, addScore, getLastName, setLastName } from '../core/leaderboard.js';
+import { qualifies, addScore } from '../core/leaderboard.js';
 import { Ceremony } from './ceremony.js';
 
 // 经典模式：规则与 legacy/classic-v1.html 一一对应（常量见 core/constants.js）
@@ -370,91 +370,17 @@ export class ClassicScene extends Phaser.Scene {
     this.maybeLeaderboard();
   }
 
-  // 进榜则弹名字输入（DOM 输入框，支持中文输入法），保存后展示名次
+  // 进榜流程：先入榜（显示"未命名"），仪式页从第 1 名滚到名次，常驻按钮随时改名
   async maybeLeaderboard() {
     const score = this.score;
     if (this.state !== 'over' || !(await qualifies(score))) return;
     if (this.state !== 'over') return;
-    const lastName = await getLastName();
+    const entry = {
+      name: '未命名', score, level: this.level, maxCombo: this.maxCombo, date: Date.now(),
+    };
+    const rank = await addScore(entry);
     if (this.state !== 'over') return;
-    this.showNameEntry(lastName, async (name) => {
-      const entry = { name, score, level: this.level, maxCombo: this.maxCombo, date: Date.now() };
-      const rank = await addScore(entry);
-      setLastName(name);
-      if (this.state !== 'over') return;
-      this.ceremony = new Ceremony(this, rank, entry);
-    });
-  }
-
-  // 进榜名字输入：游戏内绘制输入框（贴纸框+闪烁光标+确定钮），隐藏 input 代理以支持中文 IME
-  showNameEntry(lastName, onSubmit) {
-    this.nameEntryOpen = true;
-    const { width, height } = this.scale;
-    this.overlayTitle.setText('进入排行榜！');
-    this.overlayScore.setVisible(false);
-    this.overlayInfo.setText(`得分 ${this.score}`);
-    this.overlayHint.setText('输入名字 · Enter 确认');
-
-    const ui = this.add.container(0, 0).setDepth(21);
-    const bx = width / 2;
-    const by = height * 0.47;
-    const bw = 520;
-    const bh = 100;
-    const box = this.add.graphics();
-    box.fillStyle(0xffffff, 1);
-    box.fillRoundedRect(bx - bw / 2, by - bh / 2, bw, bh, 24);
-    box.lineStyle(5, 0xe89b00, 1);
-    box.strokeRoundedRect(bx - bw / 2, by - bh / 2, bw, bh, 24);
-    ui.add(box);
-
-    const nameText = this.add.text(bx, by, '', {
-      fontFamily: 'sans-serif', fontSize: '46px', color: '#5a3210', fontStyle: 'bold',
-    }).setOrigin(0.5);
-    ui.add(nameText);
-    const cursor = this.add.rectangle(bx, by, 4, 52, 0xe89b00);
-    ui.add(cursor);
-    this.tweens.add({ targets: cursor, alpha: 0, duration: 420, yoyo: true, repeat: -1 });
-
-    const refresh = (val) => {
-      nameText.setText(val);
-      nameText.setColor(val ? '#5a3210' : '#c9b18a');
-      if (!val) nameText.setText('玩家');
-      cursor.x = bx + nameText.width / 2 + 10;
-    };
-    refresh(lastName);
-
-    // 确定按钮（金橙胶囊）
-    const btnBg = this.add.image(bx, height * 0.62, 'btn_wide').setDisplaySize(360, 96);
-    const btnTxt = displayText(this, bx, height * 0.62 - 6, '确定', 44).setOrigin(0.5);
-    ui.add([btnBg, btnTxt]);
-
-    // 隐藏 input 代理：中文输入法候选框跟随其位置
-    const input = document.createElement('input');
-    input.maxLength = 12;
-    input.value = lastName;
-    input.style.cssText = 'position:fixed;left:50%;top:62%;transform:translateX(-50%);'
-      + 'opacity:0.01;width:260px;font-size:30px;z-index:-1;border:none;outline:none;background:transparent';
-    document.body.appendChild(input);
-    input.focus();
-    input.select();
-
-    const submit = () => {
-      const name = input.value.trim() || '玩家';
-      input.remove();
-      ui.destroy(true);
-      this.nameEntryOpen = false;
-      onSubmit(name);
-    };
-    input.addEventListener('input', () => refresh(input.value));
-    input.addEventListener('keydown', e => {
-      e.stopPropagation();
-      if (e.key === 'Enter') submit();
-    });
-    btnBg.setInteractive({ useHandCursor: true });
-    btnBg.on('pointerup', submit);
-    // 输入框点击时重新聚焦代理 input
-    box.setInteractive(new Phaser.Geom.Rectangle(bx - bw / 2, by - bh / 2, bw, bh), Phaser.Geom.Rectangle.Contains);
-    box.on('pointerup', () => input.focus());
+    this.ceremony = new Ceremony(this, rank, entry);
   }
 
   togglePause() {

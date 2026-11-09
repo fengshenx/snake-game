@@ -2,7 +2,7 @@
 const DB_NAME = 'cartoon-snake';
 const STORE = 'leaderboard';
 const META = 'meta';
-const MAX_ENTRIES = 20;
+const MAX_ENTRIES = 100;
 
 let dbPromise = null;
 
@@ -52,10 +52,10 @@ export async function qualifies(score) {
   return top.length < MAX_ENTRIES || score > top[top.length - 1].score;
 }
 
-// 写入并裁剪到前 20，返回名次（1 起）
+// 写入并裁剪到前 20，返回名次（1 起）；entry.id 写回供后续改名
 export async function addScore(entry) {
   const db = await openDb();
-  await toPromise(store(db, STORE, 'readwrite').add(entry));
+  entry.id = await toPromise(store(db, STORE, 'readwrite').add(entry));
   const top = await getScores();
   const keep = new Set(top.map(e => e.id));
   const all = await toPromise(store(db, STORE, 'readonly').getAll());
@@ -65,18 +65,12 @@ export async function addScore(entry) {
   return top.findIndex(e => e.date === entry.date && e.score === entry.score) + 1;
 }
 
-export async function getLastName() {
-  try {
-    const db = await openDb();
-    return (await toPromise(store(db, META, 'readonly').get('lastName'))) || '';
-  } catch {
-    return '';
+export async function renameScore(id, name) {
+  const db = await openDb();
+  const rw = store(db, STORE, 'readwrite');
+  const entry = await toPromise(rw.get(id));
+  if (entry) {
+    entry.name = name;
+    await toPromise(rw.put(entry));
   }
-}
-
-export async function setLastName(name) {
-  try {
-    const db = await openDb();
-    await toPromise(store(db, META, 'readwrite').put(name, 'lastName'));
-  } catch { /* 名字记忆失败不影响游戏 */ }
 }
