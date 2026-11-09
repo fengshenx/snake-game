@@ -43,6 +43,7 @@ export const GOLD_SPEED_FACTOR = 1.2;
 
 // 红色猎蛇（主动追击）：6 节、蓄力冲刺、冲刺撞玩家身体致命；诱导撞石/撞身也给分
 export const RED_LEN = 6;
+export const RED_MAX_LEN = 12;
 export const RED_SCORE = 500;
 export const RED_RESPAWN_MIN = 60;
 export const RED_RESPAWN_MAX = 90;
@@ -52,8 +53,6 @@ export const RED_DASH_WARN_S = 1.0;
 export const RED_DASH_CELLS = 4;
 export const RED_DASH_STEP_MS = 70;
 export const RED_STUN_S = 1.0;
-export const RED_BITE_LEN = 3;
-export const RED_BITE_INVULN_S = 1.2;
 
 export const PALETTE = {
   boardA: 0xfff3d6,

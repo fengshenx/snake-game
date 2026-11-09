@@ -160,7 +160,7 @@ export class ClassicScene extends Phaser.Scene {
       '击杀小黑蛇 +200',
       '金色小蛇 +800，斧头削两节',
       '红色猎蛇 +500，两斧劈死',
-      '红蛇冲刺咬 3 节，诱它撞石',
+      '红蛇抢食长大，别让它抢金果',
     ];
     this.add.text(x, 190, lines.join('\n'), {
       fontFamily: 'sans-serif',
@@ -333,8 +333,6 @@ export class ClassicScene extends Phaser.Scene {
     this.isNewBest = false;
     this.refillFoods();
     this.enemies.reset();
-    // 仅防红蛇连咬的冷却，不免撞自己/撞石头等其他伤害
-    this.biteCooldown = 0;
     this.syncItemVisuals();
     this.hud.setStats(this.score, this.best, this.level);
     this.hud.setEffects(this.effects);
@@ -787,14 +785,6 @@ export class ClassicScene extends Phaser.Scene {
       this.bodyPool[j].copy.setVisible(false);
     }
 
-    // 被红蛇咬后的防连咬冷却：玩家全身闪烁（不免其他伤害）
-    const invAlpha = this.biteCooldown > 0 ? (Math.sin(this.foodPulse * 30) > 0 ? 1 : 0.35) : 1;
-    for (const h of this.headPair) h.setAlpha(invAlpha);
-    for (const b of this.bodyPool) {
-      b.main.setAlpha(invAlpha);
-      b.copy.setAlpha(invAlpha);
-    }
-
     this.enemies.render(this.state === 'playing');
 
     for (const [item, img] of this.itemImgs) {
@@ -836,7 +826,6 @@ export class ClassicScene extends Phaser.Scene {
         this.comboTimer = 0;
       }
     }
-    if (this.biteCooldown > 0) this.biteCooldown = Math.max(0, this.biteCooldown - sec);
     this.foodPulse += dt * 0.004;
 
     this.enemies.tick(sec);

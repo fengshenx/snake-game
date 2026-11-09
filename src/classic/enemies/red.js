@@ -2,15 +2,16 @@ import * as C from '../../core/constants.js';
 import { beep } from '../../core/audio.js';
 import { EnemySnake } from './base.js';
 
-// 红色猎蛇：主动追头；每 4s 蓄力（1s 红闪预警）冲刺 4 格，咬 3 节（归零才致命，护盾只救命）
-// 诱导撞石 / 普通撞玩家身体自杀也给分；斧头两斧死：削 3 节+打断冲刺+眩晕，≤3 节则杀
+// 红色抢食蛇：不直接杀人，抢你的果子——吃一个长一节、击杀分 +50（上限 12 节）
+// 每 4s 蓄力（1s 红闪预警）冲刺 4 格扑向最近果子（偏爱金苹果）；碰撞同黑/金：撞头比长度、撞身自杀给分
+// 斧头两斧死：削 3 节+打断冲刺+眩晕，≤3 节则杀（削节会扣回击杀分）
 export class RedSnake extends EnemySnake {
   constructor(scene) {
     super(scene, {
-      name: '红色猎蛇', len: C.RED_LEN, score: C.RED_SCORE,
+      name: '红色抢食蛇', len: C.RED_LEN, score: C.RED_SCORE,
       respawnMin: C.RED_RESPAWN_MIN, respawnMax: C.RED_RESPAWN_MAX, retryDelay: 5,
       minDist: C.RED_MIN_DIST, priority: 2,
-      spawnText: '红色猎蛇出现！', spawnColor: '#e63b2e',
+      spawnText: '红色抢食蛇出现！', spawnColor: '#e63b2e',
       killText: '击杀红蛇', retreatText: '红蛇溜走了！', scoreColor: '#e63b2e',
       textures: ['snake_head_red', 'snake_body_red', 'snake_tail_red'],
       depthHead: 2.9, depthBody: 2.3,
@@ -24,7 +25,29 @@ export class RedSnake extends EnemySnake {
     this.dashWarn = 0;
     this.dashDir = null;
     this.dashLeft = 0;
+    this.scoreValue = C.RED_SCORE;
     super.onSpawn();
+  }
+
+  syncScore() {
+    this.scoreValue = C.RED_SCORE + Math.max(0, this.cells.length - C.RED_LEN) * 50;
+  }
+
+  // 抢食目标：最近果子，金苹果加权优先
+  foodTarget() {
+    const s = this.scene;
+    const h = this.cells[0];
+    let best = null;
+    let bestD = Infinity;
+    for (const f of s.foods) {
+      const d = s.wrapDist(h.x, h.y, f.x, f.y);
+      if (d < bestD) { bestD = d; best = f; }
+    }
+    if (s.gold) {
+      const d = s.wrapDist(h.x, h.y, s.gold.x, s.gold.y) * 0.5;
+      if (d < bestD) { bestD = d; best = s.gold; }
+    }
+    return best;
   }
 
   stepMs() {
@@ -45,11 +68,13 @@ export class RedSnake extends EnemySnake {
     if (this.stun > 0) return;
     this.dashCooldown -= sec;
     if (this.dashCooldown > 0) return;
-    // 蓄力：锁定玩家方向主轴（环面最近方向）
+    // 蓄力：锁定最近果子方向主轴（环面最近方向）
     const s = this.scene;
+    const target = this.foodTarget();
+    if (!target) return;
     this.dashWarn = C.RED_DASH_WARN_S;
-    let dx = s.snake[0].x - this.cells[0].x;
-    let dy = s.snake[0].y - this.cells[0].y;
+    let dx = target.x - this.cells[0].x;
+    let dy = target.y - this.cells[0].y;
     if (dx > C.COLS / 2) dx -= C.COLS;
     else if (dx < -C.COLS / 2) dx += C.COLS;
     if (dy > C.COLS / 2) dy -= C.COLS;
@@ -57,7 +82,7 @@ export class RedSnake extends EnemySnake {
     this.dashDir = Math.abs(dx) >= Math.abs(dy)
       ? { x: Math.sign(dx) || 1, y: 0 }
       : { x: 0, y: Math.sign(dy) || 1 };
-    s.fx.floatText(this.cells[0].x, this.cells[0].y - 0.6, '红蛇蓄力！', '#e63b2e', true);
+    s.fx.floatText(this.cells[0].x, this.cells[0].y - 0.6, '红蛇抢食！', '#e63b2e', true);
   }
 
   move() {
@@ -65,12 +90,12 @@ export class RedSnake extends EnemySnake {
     super.move();
   }
 
-  // 猎手选向：离玩家头越近越好；普通移动撞玩家身体是自杀，避开（头除外）
+  // 抢食选向：朝最近果子靠近；普通移动撞玩家身体是自杀，避开（头除外）
   chooseDir() {
     const s = this.scene;
     const head = this.cells[0];
     const cur = this.dir;
-    const ph = s.snake[0];
+    const target = this.foodTarget();
     let best = cur;
     let bestScore = -Infinity;
     for (const d of [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }]) {
@@ -82,7 +107,7 @@ export class RedSnake extends EnemySnake {
       if (s.stones.some(t => t.x === nx && t.y === ny)) sc -= 1000;
       if (this.cells.some(c => c.x === nx && c.y === ny)) sc -= 1000;
       if (s.snake.some((c, i) => i > 0 && c.x === nx && c.y === ny)) sc -= 1000;
-      sc -= s.wrapDist(nx, ny, ph.x, ph.y) * 3;
+      if (target) sc -= s.wrapDist(nx, ny, target.x, target.y) * 3;
       if (sc > bestScore) {
         bestScore = sc;
         best = d;
@@ -101,6 +126,38 @@ export class RedSnake extends EnemySnake {
     return super.prepareDir();
   }
 
+  // 吃到果子：移除果子、长一节（封顶 12 节）、击杀分 +50
+  onEatFood(nh) {
+    const s = this.scene;
+    const fi = s.foods.findIndex(f => f.x === nh.x && f.y === nh.y);
+    if (fi >= 0) {
+      s.foods.splice(fi, 1);
+      s.syncItemVisuals();
+      s.refillFoods();
+      this.grow(nh, false);
+      return;
+    }
+    if (s.gold && s.gold.x === nh.x && s.gold.y === nh.y) {
+      s.gold = null;
+      s.goldTimer = 0;
+      s.syncItemVisuals();
+      this.grow(nh, true);
+    }
+  }
+
+  grow(nh, gold) {
+    const s = this.scene;
+    if (this.cells.length < C.RED_MAX_LEN) {
+      this.cells.push({ ...this.cells[this.cells.length - 1] });
+      this.prevCells = this.cells.map(c => ({ x: c.x, y: c.y }));
+    }
+    this.syncScore();
+    s.fx.burst(nh.x, nh.y, gold ? [0xffc933, 0xfff1a8, 0xffffff] : [0xe63b2e, 0xff7a5c]);
+    s.fx.floatText(nh.x, nh.y - 0.6,
+      gold ? '金苹果被抢！' : '红蛇 +1 节', gold ? '#c78a00' : '#e63b2e', gold);
+    beep(gold ? 300 : 240, 0.1, 'square', 0.08, 160);
+  }
+
   onAxe(ph) {
     if (this.cells.length > 3) {
       this.cells.splice(this.cells.length - 3, 3);
@@ -109,48 +166,13 @@ export class RedSnake extends EnemySnake {
       this.dashWarn = 0;
       this.dashLeft = 0;
       this.dashCooldown = C.RED_DASH_INTERVAL_S;
+      this.syncScore();
       this.scene.fx.burst(ph.x, ph.y, [0xe63b2e, 0xffffff, 0xff7a5c]);
       this.scene.fx.floatText(ph.x, ph.y - 0.6, '斧头削掉 3 节！', '#e2477f', true);
     } else {
       this.scene.fx.floatText(ph.x, ph.y - 0.6, '劈碎红蛇！', '#e2477f', true);
       this.kill(true);
     }
-  }
-
-  // 撞石（含冲刺）：诱杀也给分
-  onStone() {
-    this.kill(true, '诱杀红蛇');
-  }
-
-  onPlayerBody(dashing, nh) {
-    if (!dashing) {
-      this.kill(true);
-      return;
-    }
-    const s = this.scene;
-    // 冲刺咬 3 节（非致命不耗护盾）；咬到归零才致命，护盾只在救命时消耗
-    this.dashLeft = 0;
-    this.dashCooldown = C.RED_DASH_INTERVAL_S;
-    // biteCooldown 仅防连咬，不免撞自己/撞石头等其他伤害
-    if (s.biteCooldown > 0) return;
-    if (s.snake.length - C.RED_BITE_LEN <= 0) {
-      if (s.effects.shield) {
-        s.effects.shield = 0;
-        s.hud.setEffects(s.effects);
-        s.shieldBreakFx(nh.x, nh.y);
-        s.biteCooldown = C.RED_BITE_INVULN_S;
-      } else {
-        s.gameOver();
-      }
-      return;
-    }
-    s.snake.splice(s.snake.length - C.RED_BITE_LEN, C.RED_BITE_LEN);
-    s.prevSnake = s.snake.map(c => ({ x: c.x, y: c.y }));
-    s.biteCooldown = C.RED_BITE_INVULN_S;
-    s.fx.burst(nh.x, nh.y, [0xe63b2e, 0xff7a5c, 0xffffff]);
-    s.fx.floatText(nh.x, nh.y - 0.6, `被咬掉 ${C.RED_BITE_LEN} 节！`, '#e63b2e', true);
-    s.cameras.main.shake(120, 0.006);
-    beep(200, 0.15, 'sawtooth', 0.12, 90);
   }
 
   // 蓄力预警：头部红闪

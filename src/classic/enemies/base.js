@@ -119,7 +119,7 @@ export class EnemySnake {
     // 对头穿过（双方互换位置）
     if (nh.x === s.prevSnake[0].x && nh.y === s.prevSnake[0].y
       && ph.x === this.prevCells[0].x && ph.y === this.prevCells[0].y) {
-      this.headOn();
+      this.onPlayerHead(dashing);
       return;
     }
     if (s.stones.some(t => t.x === nh.x && t.y === nh.y)) {
@@ -127,8 +127,15 @@ export class EnemySnake {
       return;
     }
     const pi = s.snake.findIndex(c => c.x === nh.x && c.y === nh.y);
-    if (pi === 0) this.headOn();
+    if (pi === 0) this.onPlayerHead(dashing);
     else if (pi > 0) this.onPlayerBody(dashing, nh);
+    if (s.state === 'playing') this.onEatFood(nh);
+  }
+
+  onEatFood() {}
+
+  onPlayerHead() {
+    this.headOn();
   }
 
   prepareDir() {
