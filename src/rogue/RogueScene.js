@@ -113,8 +113,37 @@ export class RogueScene extends ClassicScene {
     return true;
   }
 
+  applyPowerup(type) {
+    if (type === 'shield') {
+      this.effects.shield = (this.effects.shield || 0) + 1;
+      return;
+    }
+    super.applyPowerup(type);
+  }
+
+  // 无尽装备可重复拾取：已装备斧头后再吃补耐久；满装后只刷斧头
+  spawnGear() {
+    if (C.EQUIP_TYPES.every(t => this.isEquipped(t))) {
+      const spot = this.pickFreeSpot();
+      if (!spot) return;
+      this.gear = { x: spot.x, y: spot.y, type: 'axe', ttl: C.GEAR_LIFETIME * this.ttlScale() };
+      this.fx.floatText(spot.x, spot.y - 0.6, '斧头补给！', '#2b8fd6');
+      return;
+    }
+    super.spawnGear();
+  }
+
   pickGear() {
     const type = this.gear?.type;
+    if (type === 'axe' && this.isEquipped('axe')) {
+      this.axeCharges += 6 + 4 * this.m('axeBoost');
+      const { x, y } = this.gear;
+      this.gear = null;
+      this.fx.burst(x, y, [0x7ec8ff, 0xff6b9d, 0xffffff]);
+      this.fx.floatText(x, y - 0.6, `耐久 +${6 + 4 * this.m('axeBoost')}`, '#e2477f', true);
+      this.refreshBuildBar();
+      return;
+    }
     super.pickGear();
     if (type === 'axe') {
       this.axeCharges = 6 + 4 * this.m('axeBoost');
@@ -236,28 +265,28 @@ export class RogueScene extends ClassicScene {
     this.sideHint?.destroy();
     this.buildTexts = [];
 
-    // 左侧"无尽状态卡"：与 HUD 同宽（420），位于装备栏之下，整合时停 + 狂热
+    // 左侧"无尽状态卡"：与 HUD 同宽（420），位于状态卡之下，整合时停 + 狂热
     const g = this.add.graphics().setDepth(4);
     g.fillStyle(0x9c7a48, 1);
-    g.fillRoundedRect(48, 1050, 420, 190, 24);
+    g.fillRoundedRect(48, 886, 420, 190, 24);
     g.fillGradientStyle(0xffffff, 0xffffff, 0xffeed6, 0xffeed6, 1);
-    g.fillRoundedRect(40, 1040, 420, 190, 24);
+    g.fillRoundedRect(40, 876, 420, 190, 24);
     g.lineStyle(5, 0x5a3210, 1);
-    g.strokeRoundedRect(40, 1040, 420, 190, 24);
+    g.strokeRoundedRect(40, 876, 420, 190, 24);
     g.fillStyle(0xffffff, 0.75);
-    g.fillRoundedRect(58, 1049, 384, 14, 7);
+    g.fillRoundedRect(58, 885, 384, 14, 7);
 
-    this.add.text(64, 1062, '时停 [空格]', {
+    this.add.text(64, 898, '时停 [空格]', {
       fontFamily: 'sans-serif', fontSize: '28px', color: '#8a6a48', fontStyle: 'bold',
     }).setDepth(5);
-    this.skillStateTxt = this.add.text(436, 1058, '', {
+    this.skillStateTxt = this.add.text(436, 894, '', {
       fontFamily: 'sans-serif', fontSize: '34px', color: '#2b8fd6', fontStyle: 'bold',
     }).setOrigin(1, 0).setDepth(5);
 
-    this.add.text(64, 1120, '狂热', {
+    this.add.text(64, 956, '狂热', {
       fontFamily: 'sans-serif', fontSize: '26px', color: '#8a6a48', fontStyle: 'bold',
     }).setDepth(5);
-    this.frenzyTxt = this.add.text(436, 1122, '', {
+    this.frenzyTxt = this.add.text(436, 958, '', {
       fontFamily: 'sans-serif', fontSize: '26px', color: '#5a3210', fontStyle: 'bold',
     }).setOrigin(1, 0).setDepth(5);
     this.frenzyBg = this.add.graphics().setDepth(5);
@@ -306,7 +335,7 @@ export class RogueScene extends ClassicScene {
   refreshFrenzyBar() {
     if (!this.frenzyBg) return;
     const x = 64;
-    const y = 1164;
+    const y = 1000;
     const w = 372;
     this.frenzyBg.clear();
     this.frenzyBg.fillStyle(0xe8d8b8, 1);

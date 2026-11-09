@@ -529,6 +529,13 @@ export class ClassicScene extends Phaser.Scene {
     return gain;
   }
 
+  // 道具效果：经典护盾只有 1 层，无尽可叠加
+  applyPowerup(type) {
+    if (type === 'slow') this.effects.slow = C.SLOW_DURATION;
+    if (type === 'double') this.effects.double = C.DOUBLE_DURATION;
+    if (type === 'shield') this.effects.shield = 1;
+  }
+
   shieldBreakFx(x, y) {
     this.hitStop = C.HITSTOP_SHIELD;
     this.fx.shockwave(x, y, '#7ec8ff');
@@ -540,9 +547,7 @@ export class ClassicScene extends Phaser.Scene {
 
   pickPowerup() {
     const { type, x, y } = this.powerup;
-    if (type === 'slow') this.effects.slow = C.SLOW_DURATION;
-    if (type === 'double') this.effects.double = C.DOUBLE_DURATION;
-    if (type === 'shield') this.effects.shield = 1;
+    this.applyPowerup(type);
     const colors = type === 'slow' ? [0x7ec8ff, 0xffffff]
       : type === 'double' ? [0xffc220, 0xffffff]
         : [0xff9fc0, 0xffffff];

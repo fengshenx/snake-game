@@ -38,24 +38,25 @@ export class Hud {
     this.build(x, y);
   }
 
-  card(x, y, w, h, label, valueColor) {
+  card(x, y, w, h, label, valueColor, valSize = 76, labSize = 26) {
     stickerCard(this.scene.add.graphics(), x, y, w, h, CARD_RADIUS);
     const lab = this.scene.add.text(x + 28, y + 16, label, {
-      fontFamily: 'sans-serif', fontSize: '26px', color: '#8a6a48', fontStyle: 'bold',
+      fontFamily: 'sans-serif', fontSize: `${labSize}px`, color: '#8a6a48', fontStyle: 'bold',
     });
-    const val = displayText(this.scene, x + w / 2, y + h / 2 + 12, '0', 76, valueColor)
+    const val = displayText(this.scene, x + w / 2, y + h / 2 + 14, '0', valSize, valueColor)
       .setOrigin(0.5);
     return { lab, val };
   }
 
   build(x, y) {
     const s = this.scene;
-    this.scoreCard = this.card(x, y, 420, 130, 'SCORE', '#f0577f');
-    this.bestCard = this.card(x, y + 150, 420, 130, 'BEST', '#e89b00');
-    this.levelCard = this.card(x, y + 300, 420, 130, 'LEVEL', '#1c8ad6');
+    // IA：主分数（视觉主角）→ BEST/LEVEL 并排次级卡 → 连击徽章 → 状态卡（效果+装备）
+    this.scoreCard = this.card(x, y, 420, 150, 'SCORE', '#f0577f', 96);
+    this.bestCard = this.card(x, y + 170, 202, 110, 'BEST', '#e89b00', 54, 22);
+    this.levelCard = this.card(x + 218, y + 170, 202, 110, 'LEVEL', '#1c8ad6', 54, 22);
 
     // 连击徽章：金橙胶囊 + 绿色圆角进度条（design.md §5.2 进度条规范）
-    const cy = y + 470;
+    const cy = y + 300;
     const bw = 420;
     const bh = 96;
     const badge = s.add.graphics();
@@ -85,29 +86,30 @@ export class Hud {
     this.comboGroup = [this.comboBg, this.comboLabel, this.comboFillBg, this.comboFill];
     this.comboGroup.forEach(o => o.setVisible(false));
 
-    // 效果栏
-    const ey = y + 610;
-    s.add.text(x + 6, ey, 'EFFECTS', {
+    // 状态卡：效果栏 + 装备栏合为一张贴纸卡
+    stickerCard(s.add.graphics(), x, y + 416, 420, 290, CARD_RADIUS);
+    const ey = y + 436;
+    s.add.text(x + 28, ey, 'EFFECTS', {
       fontFamily: 'sans-serif', fontSize: '26px', color: '#8a6a48', fontStyle: 'bold',
     });
-    this.effectText = s.add.text(x + 6, ey + 38, '吃到道具获得增益', {
+    this.effectText = s.add.text(x + 28, ey + 38, '吃到道具获得增益', {
       fontFamily: 'sans-serif', fontSize: '32px', color: '#5a3210',
     });
 
     // 装备栏
-    const qy = y + 730;
-    s.add.text(x + 6, qy, 'EQUIP', {
+    const qy = y + 540;
+    s.add.text(x + 28, qy, 'EQUIP', {
       fontFamily: 'sans-serif', fontSize: '26px', color: '#8a6a48', fontStyle: 'bold',
     });
-    this.slotsX = x;
+    this.slotsX = x + 20;
     this.slotsY = qy + 34;
     this.slotBgs = [];
     this.slotTexts = [];
     for (let i = 0; i < 2; i++) {
-      const sx = this.slotsX + i * 218;
+      const sx = this.slotsX + i * 200;
       this.slotBgs.push(s.add.graphics());
       this.drawSlot(i, false);
-      const txt = s.add.text(sx + 101, this.slotsY + 46, '—', {
+      const txt = s.add.text(sx + 90, this.slotsY + 46, '—', {
         fontFamily: 'sans-serif', fontSize: '38px', color: '#8a6a48', fontStyle: 'bold',
       }).setOrigin(0.5);
       this.slotTexts.push(txt);
@@ -116,17 +118,17 @@ export class Hud {
 
   drawSlot(i, active) {
     const g = this.slotBgs[i];
-    const sx = this.slotsX + i * 218;
+    const sx = this.slotsX + i * 200;
     const sy = this.slotsY;
     g.clear();
     g.fillStyle(CARD_SHADOW, 1);
-    g.fillRoundedRect(sx + 6, sy + 8, 202, 92, 20);
+    g.fillRoundedRect(sx + 6, sy + 8, 180, 92, 20);
     g.fillGradientStyle(0xffffff, 0xffffff, 0xffeed6, 0xffeed6, 1);
-    g.fillRoundedRect(sx, sy, 202, 92, 20);
+    g.fillRoundedRect(sx, sy, 180, 92, 20);
     g.lineStyle(5, active ? 0x1c8ad6 : CARD_BORDER, 1);
-    g.strokeRoundedRect(sx, sy, 202, 92, 20);
+    g.strokeRoundedRect(sx, sy, 180, 92, 20);
     g.fillStyle(0xffffff, 0.75);
-    g.fillRoundedRect(sx + 14, sy + 8, 202 - 28, 13, 6);
+    g.fillRoundedRect(sx + 14, sy + 8, 180 - 28, 13, 6);
   }
 
   setStats(score, best, level) {
@@ -163,7 +165,7 @@ export class Hud {
     const parts = [];
     if (effects.slow > 0) parts.push(`减速 ${Math.ceil(effects.slow)}s`);
     if (effects.double > 0) parts.push(`三倍 ${Math.ceil(effects.double)}s`);
-    if (effects.shield > 0) parts.push('护盾');
+    if (effects.shield > 0) parts.push(effects.shield > 1 ? `护盾 x${effects.shield}` : '护盾');
     this.effectText.setText(parts.length ? parts.join('  ·  ') : '吃到道具获得增益');
     this.effectText.setColor(parts.length ? '#1c8ad6' : '#5a3210');
   }
