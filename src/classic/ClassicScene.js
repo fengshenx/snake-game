@@ -490,6 +490,7 @@ export class ClassicScene extends Phaser.Scene {
 
   // 石头存活时间：经典永久，无尽 45 秒自动碎裂
   stoneTtl() { return Infinity; }
+  maxLength() { return Infinity; }
 
   spawnGolden() {
     const spot = this.pickFreeSpot();
@@ -656,6 +657,9 @@ export class ClassicScene extends Phaser.Scene {
       const tail = this.snake[this.snake.length - 1];
       for (let g = 1; g < grow; g++) this.snake.push({ x: tail.x, y: tail.y });
     }
+    // 长度上限：经典无上限，无尽 40 节封顶（到顶吃果照得分不再变长）
+    const cap = this.maxLength();
+    if (this.snake.length > cap) this.snake.length = cap;
 
     if (grow > 0) {
       this.eaten += grow;

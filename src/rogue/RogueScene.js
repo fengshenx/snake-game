@@ -56,6 +56,7 @@ export class RogueScene extends ClassicScene {
         '连吃攒狂热条：满条 5 秒双倍分 + 磁吸',
         '时空掌控卡解锁空格时停（3 秒 / 20 秒 CD）',
         '开局 1 护盾 · 每 45 秒自动蛇蜕掉 2 节',
+        '蛇身 40 节封顶，到顶吃果不再变长',
         '石头 45 秒自动碎裂 · 斧头 6 耐久 · 护盾免死不截尾',
       ] },
       ...super.helpSections(),
@@ -73,6 +74,7 @@ export class RogueScene extends ClassicScene {
   }
   stoneScale() { return 0.7 * Math.pow(0.7, this.m('mason')) * Math.pow(2, this.m('gamble')); }
   stoneTtl() { return 45; }
+  maxLength() { return 40; }
   scoreMultiplier() {
     return Math.pow(1.4, this.m('gamble')) * Math.pow(0.9, this.m('timeSlow'))
       * (this.frenzyT > 0 ? 2 : 1) * (this.huntT > 0 ? 2 : 1) * (this.echoT > 0 ? 1.3 : 1);
