@@ -35,32 +35,36 @@ function toPromise(req) {
   });
 }
 
-export async function getScores() {
+export async function getScores(mode = 'classic') {
   try {
     const db = await openDb();
     const all = await toPromise(store(db, STORE, 'readonly').getAll());
-    return all.sort((a, b) => b.score - a.score || a.date - b.date).slice(0, MAX_ENTRIES);
+    return all.filter(e => (e.mode || 'classic') === mode)
+      .sort((a, b) => b.score - a.score || a.date - b.date).slice(0, MAX_ENTRIES);
   } catch {
     return [];
   }
 }
 
 // 是否能进榜：榜未满或分数超过最后一名
-export async function qualifies(score) {
+export async function qualifies(score, mode = 'classic') {
   if (score <= 0) return false;
-  const top = await getScores();
+  const top = await getScores(mode);
   return top.length < MAX_ENTRIES || score > top[top.length - 1].score;
 }
 
-// 写入并裁剪到前 20，返回名次（1 起）；entry.id 写回供后续改名
+// 写入并按同模式裁剪到前 100，返回名次（1 起）；entry.id 写回供后续改名
 export async function addScore(entry) {
   const db = await openDb();
   entry.id = await toPromise(store(db, STORE, 'readwrite').add(entry));
-  const top = await getScores();
+  const mode = entry.mode || 'classic';
+  const top = await getScores(mode);
   const keep = new Set(top.map(e => e.id));
   const all = await toPromise(store(db, STORE, 'readonly').getAll());
   for (const e of all) {
-    if (!keep.has(e.id)) await toPromise(store(db, STORE, 'readwrite').delete(e.id));
+    if ((e.mode || 'classic') === mode && !keep.has(e.id)) {
+      await toPromise(store(db, STORE, 'readwrite').delete(e.id));
+    }
   }
   return top.findIndex(e => e.date === entry.date && e.score === entry.score) + 1;
 }

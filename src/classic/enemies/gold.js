@@ -68,7 +68,8 @@ export class GoldSnake extends EnemySnake {
 
   onAxe(ph) {
     if (this.cells.length > 3) {
-      this.cells.splice(this.cells.length - 2, 2);
+      const trim = this.scene.axeTrim(2);
+      this.cells.splice(this.cells.length - trim, trim);
       this.prevCells = this.cells.map(c => ({ x: c.x, y: c.y }));
       this.scene.fx.burst(ph.x, ph.y, [0xffd94a, 0xffffff, 0xe89b00]);
       this.scene.fx.floatText(ph.x, ph.y - 0.6, '斧头削掉 2 节！', '#e2477f', true);

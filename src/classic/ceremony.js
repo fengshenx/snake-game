@@ -60,7 +60,7 @@ export class Ceremony {
 
     // 完整榜单：自动滚到我的名次，可滚轮/拖动查看 Top100
     this.time(800, () => {
-      getScores().then(list => {
+      getScores(scene.mode || 'classic').then(list => {
         this.board = createScoreBoard(scene, {
           x: W / 2 - 580, y: rank <= 3 ? H * 0.52 : H * 0.36,
           entries: list, visibleRows: 5, highlightDate: entry.date,

@@ -160,7 +160,8 @@ export class RedSnake extends EnemySnake {
 
   onAxe(ph) {
     if (this.cells.length > 3) {
-      this.cells.splice(this.cells.length - 3, 3);
+      const trim = this.scene.axeTrim(3);
+      this.cells.splice(this.cells.length - trim, trim);
       this.prevCells = this.cells.map(c => ({ x: c.x, y: c.y }));
       this.stun = C.RED_STUN_S;
       this.dashWarn = 0;

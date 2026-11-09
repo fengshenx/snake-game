@@ -9,8 +9,8 @@ import { Ceremony } from './ceremony.js';
 
 // 经典模式：规则与 legacy/classic-v1.html 一一对应（常量见 core/constants.js）
 export class ClassicScene extends Phaser.Scene {
-  constructor() {
-    super('Classic');
+  constructor(key = 'Classic') {
+    super(key);
   }
 
   create() {
@@ -35,7 +35,7 @@ export class ClassicScene extends Phaser.Scene {
     this.enemies.makeVisuals();
     this.makeOverlay();
 
-    this.best = Number(localStorage.getItem(C.BEST_KEY)) || 0;
+    this.best = Number(localStorage.getItem(this.bestKey())) || 0;
     this.state = 'start';
     this.bindInput();
     this.reset();
@@ -333,6 +333,7 @@ export class ClassicScene extends Phaser.Scene {
     this.isNewBest = false;
     this.refillFoods();
     this.enemies.reset();
+    this.selfInvuln = 0;
     this.syncItemVisuals();
     this.hud.setStats(this.score, this.best, this.level);
     this.hud.setEffects(this.effects);
@@ -359,7 +360,7 @@ export class ClassicScene extends Phaser.Scene {
     if (this.score > this.best) {
       this.best = this.score;
       this.isNewBest = true;
-      localStorage.setItem(C.BEST_KEY, String(this.best));
+      localStorage.setItem(this.bestKey(), String(this.best));
     }
     this.hud.setStats(this.score, this.best, this.level);
     this.showOverlay('over');
@@ -371,10 +372,11 @@ export class ClassicScene extends Phaser.Scene {
   // 进榜流程：先入榜（显示"未命名"），仪式页从第 1 名滚到名次，常驻按钮随时改名
   async maybeLeaderboard() {
     const score = this.score;
-    if (this.state !== 'over' || !(await qualifies(score))) return;
+    const mode = this.mode || 'classic';
+    if (this.state !== 'over' || !(await qualifies(score, mode))) return;
     if (this.state !== 'over') return;
     const entry = {
-      name: '未命名', score, level: this.level, maxCombo: this.maxCombo, date: Date.now(),
+      name: '未命名', score, level: this.level, maxCombo: this.maxCombo, date: Date.now(), mode,
     };
     const rank = await addScore(entry);
     if (this.state !== 'over') return;
@@ -422,7 +424,7 @@ export class ClassicScene extends Phaser.Scene {
 
   refillFoods() {
     const maxCount = Math.min(5, 2 + Math.ceil(this.level / 2));
-    const target = 1 + Math.floor(Math.random() * maxCount);
+    const target = 1 + Math.floor(Math.random() * maxCount) + this.extraFoods();
     while (this.foods.length < target) {
       const spot = this.pickFreeSpot();
       if (spot) this.foods.push({ x: spot.x, y: spot.y });
@@ -430,6 +432,29 @@ export class ClassicScene extends Phaser.Scene {
     }
     this.syncItemVisuals();
   }
+
+  // ---- 无尽模式钩子（经典默认不变）----
+  extraFoods() { return 0; }
+  stepScale() { return 1; }
+  stoneScale() { return 1; }
+  scoreMultiplier() { return 1; }
+  comboBonusExtra() { return 0; }
+  comboWindow() { return C.COMBO_WINDOW; }
+  bestKey() { return C.BEST_KEY; }
+  goldenBase() { return C.GOLDEN_SCORE; }
+  ttlScale() { return 1; }
+  killMultiplier() { return 1; }
+  enemySpawnScale() { return 1; }
+  axeTrim(n) { return n; }
+  onEnemyKill() {}
+  onFoodEaten() {}
+  extendPickup() {}
+  onShieldSave(head, hitIndex) {
+    this.snake = [head, ...this.snake.slice(0, hitIndex)];
+  }
+  useAxe() { return this.isEquipped('axe'); }
+  onLevelUp() {}
+  timeScale() { return 1; }
 
   spawnOne(n) {
     for (let i = 0; i < n; i++) {
@@ -441,7 +466,7 @@ export class ClassicScene extends Phaser.Scene {
 
   spawnGolden() {
     const spot = this.pickFreeSpot();
-    if (spot) this.golden = { x: spot.x, y: spot.y, ttl: C.GOLDEN_TTL };
+    if (spot) this.golden = { x: spot.x, y: spot.y, ttl: C.GOLDEN_TTL * this.ttlScale() };
   }
 
   spawnPowerup() {
@@ -451,7 +476,7 @@ export class ClassicScene extends Phaser.Scene {
       x: spot.x,
       y: spot.y,
       type: Phaser.Utils.Array.GetRandom(C.POWERUP_TYPES),
-      ttl: C.POWERUP_TTL,
+      ttl: C.POWERUP_TTL * this.ttlScale(),
     };
   }
 
@@ -460,18 +485,19 @@ export class ClassicScene extends Phaser.Scene {
     if (!missing.length) return;
     const spot = this.pickFreeSpot();
     if (!spot) return;
-    this.gear = { x: spot.x, y: spot.y, type: Phaser.Utils.Array.GetRandom(missing), ttl: C.GEAR_LIFETIME };
+    this.gear = { x: spot.x, y: spot.y, type: Phaser.Utils.Array.GetRandom(missing), ttl: C.GEAR_LIFETIME * this.ttlScale() };
     this.fx.floatText(spot.x, spot.y - 0.6, '装备出现！', '#2b8fd6');
   }
 
   comboScore(base) {
     this.combo++;
     if (this.combo > this.maxCombo) this.maxCombo = this.combo;
-    this.comboTimer = C.COMBO_WINDOW;
-    const bonus = this.combo > 1 ? (this.combo - 1) * C.COMBO_BONUS_STEP : 0;
-    const gain = (base + (this.level - 1) * C.LEVEL_SCORE_STEP + bonus)
-      * (this.effects.double > 0 ? C.DOUBLE_MULTI : 1);
+    this.comboTimer = this.comboWindow();
+    const bonus = (this.combo > 1 ? (this.combo - 1) * C.COMBO_BONUS_STEP : 0) + this.comboBonusExtra();
+    const gain = Math.round((base + (this.level - 1) * C.LEVEL_SCORE_STEP + bonus)
+      * (this.effects.double > 0 ? C.DOUBLE_MULTI : 1) * this.scoreMultiplier());
     this.score += gain;
+    this.onFoodEaten();
     return gain;
   }
 
@@ -497,7 +523,7 @@ export class ClassicScene extends Phaser.Scene {
     beep(440, 0.08, 'triangle', 0.1);
     this.time.delayedCall(90, () => beep(660, 0.12, 'triangle', 0.1));
     this.combo++;
-    this.comboTimer = C.COMBO_WINDOW;
+    this.comboTimer = this.comboWindow();
     this.fx.floatText(x, y - 0.6, `连击 x${this.combo}`, '#e8721c', this.combo > 2);
     this.hud.setEffects(this.effects);
     this.hud.setCombo(this.combo, 1);
@@ -554,6 +580,7 @@ export class ClassicScene extends Phaser.Scene {
       }
     }
     const inPickup = o => pickupCells.some(c => c.x === o.x && c.y === o.y);
+    this.extendPickup(pickupCells, head);
 
     const eatenFoods = this.foods.filter(inPickup);
     if (eatenFoods.length) this.foods = this.foods.filter(f => !inPickup(f));
@@ -563,7 +590,7 @@ export class ClassicScene extends Phaser.Scene {
     const stoneHit = this.stones.findIndex(s => s.x === head.x && s.y === head.y);
     if (stoneHit >= 0) {
       const st = this.stones[stoneHit];
-      if (this.isEquipped('axe')) {
+      if (this.useAxe()) {
         this.stones.splice(stoneHit, 1);
         this.fx.burst(st.x, st.y, [0xc9c2d8, 0xffffff, 0x8d84ad]);
         this.fx.floatText(st.x, st.y - 0.6, '劈碎！', '#e2477f', true);
@@ -582,13 +609,13 @@ export class ClassicScene extends Phaser.Scene {
     const bodyToCheck = grow > 0 ? this.snake : this.snake.slice(0, -1);
     const hitIndex = bodyToCheck.findIndex(s => s.x === head.x && s.y === head.y);
 
-    if (hitIndex >= 0) {
+    if (hitIndex >= 0 && !(this.selfInvuln > 0)) {
       if (!this.effects.shield) {
         this.gameOver();
         return;
       }
       this.effects.shield = 0;
-      this.snake = [head, ...this.snake.slice(0, hitIndex)];
+      this.onShieldSave(head, hitIndex);
       this.shieldBreakFx(head.x, head.y);
       this.hud.setEffects(this.effects);
       return;
@@ -615,8 +642,10 @@ export class ClassicScene extends Phaser.Scene {
         }
       }
       this.level = 1 + Math.floor(this.eaten / C.SPEEDUP_EVERY);
-      this.stepMs = Math.max(C.MIN_STEP_MS, C.BASE_STEP_MS - (this.level - 1) * C.STEP_SPEEDUP);
-      if (this.level >= C.STONE_START_LEVEL && this.stones.length < C.STONE_MAX && Math.random() < C.STONE_CHANCE) {
+      this.stepMs = Math.max(C.MIN_STEP_MS,
+        Math.round((C.BASE_STEP_MS - (this.level - 1) * C.STEP_SPEEDUP) * this.stepScale()));
+      this.onLevelUp(this.level);
+      if (this.level >= C.STONE_START_LEVEL && this.stones.length < C.STONE_MAX && Math.random() < C.STONE_CHANCE * this.stoneScale()) {
         this.spawnOne(1);
       }
       if (this.score > this.best) this.best = this.score;
@@ -632,7 +661,7 @@ export class ClassicScene extends Phaser.Scene {
     if (this.golden && inPickup(this.golden)) {
       const gx = this.golden.x;
       const gy = this.golden.y;
-      const gain = this.comboScore(C.GOLDEN_SCORE);
+      const gain = this.comboScore(this.goldenBase());
       if (this.score > this.best) this.best = this.score;
       this.hud.setStats(this.score, this.best, this.level);
       this.hud.bump('score');
@@ -646,7 +675,7 @@ export class ClassicScene extends Phaser.Scene {
       this.goldenTimer = 25 + Math.random() * 15;
       beep(660, 0.1, 'triangle', 0.12);
       this.time.delayedCall(100, () => beep(880, 0.14, 'triangle', 0.12));
-      this.hud.setCombo(this.combo, this.comboTimer / C.COMBO_WINDOW);
+      this.hud.setCombo(this.combo, this.comboTimer / this.comboWindow());
       this.hud.bump('combo');
     }
 
@@ -820,6 +849,7 @@ export class ClassicScene extends Phaser.Scene {
   // ---- 计时：效果 / 连击 / 各类 TTL（对齐 legacy updateEffects）----
   updateTimers(dt) {
     const sec = dt / 1000;
+    if (this.selfInvuln > 0) this.selfInvuln = Math.max(0, this.selfInvuln - sec);
     if (this.effects.slow > 0) this.effects.slow = Math.max(0, this.effects.slow - sec);
     if (this.effects.double > 0) this.effects.double = Math.max(0, this.effects.double - sec);
     if (this.comboTimer > 0) {
@@ -865,13 +895,13 @@ export class ClassicScene extends Phaser.Scene {
     }
 
     this.hud.setEffects(this.effects);
-    this.hud.setCombo(this.combo, this.comboTimer / C.COMBO_WINDOW);
+    this.hud.setCombo(this.combo, this.comboTimer / this.comboWindow());
     this.syncItemVisuals();
   }
 
   // ---- 主循环 ----
   update(time, delta) {
-    const dt = Math.min(100, delta);
+    const dt = Math.min(100, delta) * this.timeScale();
     if (this.state === 'playing') {
       if (this.hitStop > 0) {
         this.hitStop = Math.max(0, this.hitStop - dt);
@@ -889,7 +919,7 @@ export class ClassicScene extends Phaser.Scene {
       this.accum = 0;
       this.enemies.clearAccum();
     }
-    this.updateTimers(dt);
+    if (this.state !== 'draft') this.updateTimers(dt);
     this.fx.update(dt);
     this.renderWorld();
   }

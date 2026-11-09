@@ -22,7 +22,8 @@ export class EnemySnake {
   }
 
   scheduleRespawn() {
-    this.timer = this.cfg.respawnMin + Math.random() * (this.cfg.respawnMax - this.cfg.respawnMin);
+    this.timer = (this.cfg.respawnMin + Math.random() * (this.cfg.respawnMax - this.cfg.respawnMin))
+      * (this.scene.enemySpawnScale?.() || 1);
   }
 
   spawn() {
@@ -86,7 +87,7 @@ export class EnemySnake {
       return;
     }
     if (!this.cells.some((c, i) => i > 0 && c.x === ph.x && c.y === ph.y)) return;
-    if (s.isEquipped('axe')) {
+    if (s.useAxe()) {
       this.onAxe(ph);
     } else if (s.effects.shield) {
       s.effects.shield = 0;
@@ -164,7 +165,8 @@ export class EnemySnake {
     const head = this.cells[0];
     s.fx.burst(head.x, head.y, this.cfg.burstColors);
     if (giveScore) {
-      const gain = s.comboScore(this.cfg.score);
+      const gain = s.comboScore(Math.round((this.scoreValue ?? this.cfg.score) * s.killMultiplier()));
+      s.onEnemyKill();
       if (s.score > s.best) s.best = s.score;
       s.hud.setStats(s.score, s.best, s.level);
       s.hud.bump('score');
