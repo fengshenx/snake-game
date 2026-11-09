@@ -483,10 +483,13 @@ export class ClassicScene extends Phaser.Scene {
   spawnOne(n) {
     for (let i = 0; i < n; i++) {
       const spot = this.pickFreeSpot();
-      if (spot) this.stones.push({ x: spot.x, y: spot.y });
+      if (spot) this.stones.push({ x: spot.x, y: spot.y, ttl: this.stoneTtl() });
     }
     this.syncItemVisuals();
   }
+
+  // 石头存活时间：经典永久，无尽 45 秒自动碎裂
+  stoneTtl() { return Infinity; }
 
   spawnGolden() {
     const spot = this.pickFreeSpot();
@@ -874,6 +877,13 @@ export class ClassicScene extends Phaser.Scene {
   updateTimers(dt) {
     const sec = dt / 1000;
     if (this.selfInvuln > 0) this.selfInvuln = Math.max(0, this.selfInvuln - sec);
+    let stoneChanged = false;
+    for (const st of this.stones) {
+      if (st.ttl === undefined || st.ttl === Infinity) continue;
+      st.ttl -= sec;
+      if (st.ttl <= 0) stoneChanged = true;
+    }
+    if (stoneChanged) this.stones = this.stones.filter(st => st.ttl > 0);
     if (this.effects.slow > 0) this.effects.slow = Math.max(0, this.effects.slow - sec);
     if (this.effects.double > 0) this.effects.double = Math.max(0, this.effects.double - sec);
     if (this.comboTimer > 0) {

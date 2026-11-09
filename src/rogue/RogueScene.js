@@ -26,11 +26,13 @@ export class RogueScene extends ClassicScene {
     this.stopT = 0;
     this.skillCd = 0;
     this.axeCharges = 0;
-    this.moltT = 60;
+    this.moltT = 45;
     this.shieldT = 90;
     this.goldRainCount = 0;
     this.draftedLevels = new Set();
     super.reset();
+    this.effects.shield = 1;
+    this.hud.setEffects(this.effects);
     this.refreshBuildBar();
   }
 
@@ -53,7 +55,8 @@ export class RogueScene extends ClassicScene {
         '每 5 级三选一强化，40 级后共 8 张成型',
         '连吃攒狂热条：满条 5 秒双倍分 + 磁吸',
         '时空掌控卡解锁空格时停（3 秒 / 20 秒 CD）',
-        '斧头 3 耐久用完消失，护盾只免死不截尾',
+        '开局 1 护盾 · 每 45 秒自动蛇蜕掉 2 节',
+        '石头 45 秒自动碎裂 · 斧头 6 耐久 · 护盾免死不截尾',
       ] },
       ...super.helpSections(),
     ];
@@ -68,7 +71,8 @@ export class RogueScene extends ClassicScene {
     return Math.pow(0.95, this.m('harvest')) * Math.pow(1.08, this.m('timeSlow'))
       * (this.frenzyT > 0 ? 1.5 : 1);
   }
-  stoneScale() { return Math.pow(0.7, this.m('mason')) * Math.pow(2, this.m('gamble')); }
+  stoneScale() { return 0.7 * Math.pow(0.7, this.m('mason')) * Math.pow(2, this.m('gamble')); }
+  stoneTtl() { return 45; }
   scoreMultiplier() {
     return Math.pow(1.4, this.m('gamble')) * Math.pow(0.9, this.m('timeSlow'))
       * (this.frenzyT > 0 ? 2 : 1) * (this.huntT > 0 ? 2 : 1) * (this.echoT > 0 ? 1.3 : 1);
@@ -95,7 +99,7 @@ export class RogueScene extends ClassicScene {
   useAxe() {
     if (!this.isEquipped('axe') || this.axeCharges <= 0) return false;
     this.axeCharges--;
-    if (this.m('axeRecycle') && Math.random() < 0.3) this.axeCharges++;
+    if (this.m('axeRecycle') && Math.random() < 0.5) this.axeCharges++;
     if (this.axeCharges <= 0) {
       this.equips = this.equips.filter(t => t !== 'axe');
       this.hud.setEquips(this.equips);
@@ -109,7 +113,7 @@ export class RogueScene extends ClassicScene {
     const type = this.gear?.type;
     super.pickGear();
     if (type === 'axe') {
-      this.axeCharges = 3 + 2 * this.m('axeBoost');
+      this.axeCharges = 6 + 4 * this.m('axeBoost');
       this.refreshBuildBar();
     }
   }
@@ -164,7 +168,7 @@ export class RogueScene extends ClassicScene {
           this.effects.shield = 1;
           this.shieldT = 90;
         }
-        if (b.id === 'axeBoost' && this.isEquipped('axe')) this.axeCharges += 2;
+        if (b.id === 'axeBoost' && this.isEquipped('axe')) this.axeCharges += 4;
         this.state = 'playing';
         this.refreshBuildBar();
         this.fx.floatText(this.snake[0].x, this.snake[0].y - 1, `${b.name}！`, b.color, true);
@@ -192,17 +196,20 @@ export class RogueScene extends ClassicScene {
     if (this.frenzyT > 0) this.frenzyT = Math.max(0, this.frenzyT - sec);
     if (this.huntT > 0) this.huntT = Math.max(0, this.huntT - sec);
     if (this.echoT > 0) this.echoT = Math.max(0, this.echoT - sec);
-    if (this.m('molt')) {
-      this.moltT -= sec;
-      if (this.moltT <= 0) {
-        this.moltT = 60;
-        if (this.snake.length > 4) {
-          this.snake.splice(this.snake.length - 2, 2);
-          this.prevSnake = this.snake.map(c => ({ x: c.x, y: c.y }));
+    // 无尽基础蛇蜕：每 45 秒掉 2 节；蛇蜕卡强化为多掉 2 节且 +50 分
+    this.moltT -= sec;
+    if (this.moltT <= 0) {
+      this.moltT = 45;
+      const trim = 2 + 2 * this.m('molt');
+      if (this.snake.length > 2 + trim) {
+        this.snake.splice(this.snake.length - trim, trim);
+        this.prevSnake = this.snake.map(c => ({ x: c.x, y: c.y }));
+        if (this.m('molt')) {
           this.score += 50;
           this.hud.setStats(this.score, this.best, this.level);
-          this.fx.floatText(this.snake[0].x, this.snake[0].y - 1, '蛇蜕 -2 节 +50', '#3f9a34');
         }
+        this.fx.floatText(this.snake[0].x, this.snake[0].y - 1,
+          `蛇蜕 -${trim} 节${this.m('molt') ? ' +50' : ''}`, '#3f9a34');
       }
     }
     if (this.m('shieldSupply') && !this.effects.shield) {
