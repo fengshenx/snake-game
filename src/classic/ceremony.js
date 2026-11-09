@@ -64,6 +64,7 @@ export class Ceremony {
         this.board = createScoreBoard(scene, {
           x: W / 2 - 580, y: rank <= 3 ? H * 0.52 : H * 0.36,
           entries: list, visibleRows: 5, highlightDate: entry.date,
+          parent: this.container,
         });
         this.board.scrollToIndex(rank - 1, true);
       });

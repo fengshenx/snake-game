@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 
 // 可滚动榜单组件：贴纸主卡 + 前三奖牌行 + 名次徽章；滚轮/拖动滚动，右侧滚动条
 // 首页与颁奖仪式共用
-export function createScoreBoard(scene, { x, y, width = 1160, rowH = 74, visibleRows = 10, entries, highlightDate }) {
+export function createScoreBoard(scene, { x, y, width = 1160, rowH = 74, visibleRows = 10, entries, highlightDate, parent }) {
   const viewRows = Math.max(1, Math.min(entries.length || 1, visibleRows));
   const cardH = viewRows * rowH + 110;
   const viewH = viewRows * rowH;
@@ -114,6 +114,9 @@ export function createScoreBoard(scene, { x, y, width = 1160, rowH = 74, visible
   zone.on('pointerup', () => { dragStart = null; });
   zone.on('pointerout', () => { dragStart = null; });
 
+  const all = [card, listC, track, handle, zone, ...heads];
+  if (parent) parent.add(all);
+
   return {
     scrollToIndex(i, animate = false) {
       const target = Phaser.Math.Clamp(i - viewRows / 2 + 0.5, 0, maxOffset);
@@ -135,7 +138,8 @@ export function createScoreBoard(scene, { x, y, width = 1160, rowH = 74, visible
     },
     destroy() {
       scene.input.off('wheel', onWheel);
-      [card, listC, track, handle, zone, ...heads].forEach(o => o.destroy());
+      // 挂 parent 时由容器统一销毁，避免重复 destroy
+      if (!parent) all.forEach(o => o.destroy());
     },
   };
 }
