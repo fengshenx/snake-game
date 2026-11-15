@@ -962,7 +962,9 @@ export class ClassicScene extends Phaser.Scene {
       this.accum = 0;
       this.enemies.clearAccum();
     }
-    if (this.state !== 'draft' && this.state !== 'help') this.updateTimers(dt);
+    // 计时只在对局中推进；开始/暂停/结算冻结，食物脉动照常呼吸
+    if (this.state === 'playing') this.updateTimers(dt);
+    else if (this.state !== 'draft' && this.state !== 'help') this.foodPulse += dt * 0.004;
     this.fx.update(dt);
     this.renderWorld();
   }

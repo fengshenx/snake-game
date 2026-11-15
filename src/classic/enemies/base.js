@@ -130,7 +130,7 @@ export class EnemySnake {
     const pi = s.snake.findIndex(c => c.x === nh.x && c.y === nh.y);
     if (pi === 0) this.onPlayerHead(dashing);
     else if (pi > 0) this.onPlayerBody(dashing, nh);
-    if (s.state === 'playing') this.onEatFood(nh);
+    if (s.state === 'playing' && this.alive) this.onEatFood(nh);
   }
 
   onEatFood() {}
@@ -152,12 +152,26 @@ export class EnemySnake {
     this.kill(true);
   }
 
-  // 头碰头：谁短谁死；等长同归于尽
+  // 头碰头：持斧先劈敌蛇；否则比长度，护盾可挡一次致命伤
   headOn() {
-    const pLen = this.scene.snake.length;
+    const s = this.scene;
+    const ph = s.snake[0];
+    if (s.useAxe()) {
+      this.onAxe(ph);
+      return;
+    }
+    const pLen = s.snake.length;
     const eLen = this.cells.length;
     if (pLen >= eLen) this.kill(true);
-    if (pLen <= eLen) this.scene.gameOver();
+    if (pLen <= eLen) {
+      if (s.effects.shield) {
+        s.effects.shield = Math.max(0, s.effects.shield - 1);
+        s.hud.setEffects(s.effects);
+        s.shieldBreakFx(ph.x, ph.y);
+      } else {
+        s.gameOver();
+      }
+    }
   }
 
   kill(giveScore, deadText) {
