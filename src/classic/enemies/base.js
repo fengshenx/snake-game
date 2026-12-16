@@ -1,4 +1,4 @@
-import Phaser from 'phaser';
+
 import * as C from '../../core/constants.js';
 
 const DIRS = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }];
@@ -30,9 +30,9 @@ export class EnemySnake {
     const s = this.scene;
     const { len, minDist } = this.cfg;
     for (let t = 0; t < 60; t++) {
-      const dir = Phaser.Utils.Array.GetRandom(DIRS);
-      const hx = Phaser.Math.Between(0, C.COLS - 1);
-      const hy = Phaser.Math.Between(0, C.COLS - 1);
+      const dir = DIRS[Math.floor(Math.random() * DIRS.length)];
+      const hx = Math.floor(Math.random() * C.COLS);
+      const hy = Math.floor(Math.random() * C.COLS);
       const cells = [];
       for (let i = 0; i < len; i++) {
         cells.push({
@@ -87,6 +87,7 @@ export class EnemySnake {
       return;
     }
     if (!this.cells.some((c, i) => i > 0 && c.x === ph.x && c.y === ph.y)) return;
+    if (s.enemyContact) return s.enemyContact(this, false);
     if (s.useAxe()) {
       this.onAxe(ph);
     } else if (s.effects.shield) {
@@ -155,6 +156,7 @@ export class EnemySnake {
   // 头碰头：持斧先劈敌蛇；否则比长度，护盾可挡一次致命伤
   headOn() {
     const s = this.scene;
+    if (s.enemyContact) return s.enemyContact(this, true);
     const ph = s.snake[0];
     if (s.useAxe()) {
       this.onAxe(ph);
@@ -180,7 +182,7 @@ export class EnemySnake {
     s.fx.burst(head.x, head.y, this.cfg.burstColors);
     if (giveScore) {
       const gain = s.comboScore(Math.round((this.scoreValue ?? this.cfg.score) * s.killMultiplier()));
-      s.onEnemyKill();
+      s.onEnemyKill(head);
       if (s.score > s.best) s.best = s.score;
       s.hud.setStats(s.score, s.best, s.level);
       s.hud.bump('score');

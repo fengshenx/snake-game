@@ -3,6 +3,16 @@ const DB_NAME = 'cartoon-snake';
 const STORE = 'leaderboard';
 const META = 'meta';
 const MAX_ENTRIES = 100;
+const NICKNAME = 'lastNickname';
+
+export async function lastNickname() {
+  const db = await openDb();
+  const saved = await toPromise(store(db, META, 'readonly').get(NICKNAME));
+  if (typeof saved === 'string') return saved;
+  // Older versions kept names only on individual scores.
+  const rows = await toPromise(store(db, STORE, 'readonly').getAll());
+  return rows.reverse().find(row => row.name?.trim() && row.name !== '未命名')?.name || '';
+}
 
 let dbPromise = null;
 
@@ -71,10 +81,18 @@ export async function addScore(entry) {
 
 export async function renameScore(id, name) {
   const db = await openDb();
-  const rw = store(db, STORE, 'readwrite');
-  const entry = await toPromise(rw.get(id));
-  if (entry) {
-    entry.name = name;
-    await toPromise(rw.put(entry));
-  }
+  const tx = db.transaction([STORE, META], 'readwrite');
+  const rw = tx.objectStore(STORE);
+  const done = new Promise((resolve, reject) => {
+    tx.oncomplete = resolve;
+    tx.onabort = () => reject(tx.error);
+  });
+  const req = rw.get(id);
+  req.onsuccess = () => {
+    if (!req.result) return tx.abort();
+    const nickname = name.trim().slice(0, 10);
+    rw.put({ ...req.result, name: nickname || '未命名' });
+    if (nickname) tx.objectStore(META).put(nickname, NICKNAME);
+  };
+  await done;
 }

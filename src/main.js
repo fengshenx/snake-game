@@ -1,25 +1,14 @@
-import Phaser from 'phaser';
-import { BootScene } from './scenes/BootScene.js';
-import { MenuScene } from './scenes/MenuScene.js';
-import { ClassicScene } from './classic/ClassicScene.js';
-import { RogueScene } from './rogue/RogueScene.js';
-import { LeaderboardScene } from './scenes/LeaderboardScene.js';
-
-// 渲染基准 2048×1280（Retina 下按 1024×640 CSS 显示，保证清晰度），FIT 自适应窗口
-new Phaser.Game({
-  type: Phaser.AUTO,
-  parent: 'game',
-  width: 2048,
-  height: 1280,
-  backgroundColor: '#2fa8e0',
-  render: {
-    antialias: true,
-    // sprite 从 ~370px 缩到 ~50px 显示，mipmap 消除大幅缩放的采样毛刺
-    mipmapFilter: 'LINEAR_MIPMAP_LINEAR',
-  },
-  scale: {
-    mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH,
-  },
-  scene: [BootScene, MenuScene, ClassicScene, RogueScene, LeaderboardScene],
-});
+import './style.css';
+import { icon } from './icons.js';
+import './start.js';
+document
+  .querySelectorAll('[data-icon]')
+  .forEach((el) => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)));
+const motes = document.createElement('div');
+motes.id = 'motes';
+for (let i = 0; i < 36; i++) {
+  const p = document.createElement('i');
+  p.style.cssText = `left:${(i * 47) % 100}%;top:${(i * 31) % 100}%;animation-delay:-${i * 0.7}s;animation-duration:${5 + (i % 5)}s`;
+  motes.append(p);
+}
+document.getElementById('game').prepend(motes);

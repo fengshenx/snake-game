@@ -3,3 +3,4 @@ dist/
 .DS_Store
 # 第三方素材原件（Kenney 包，可重新下载），裁切产物在 src/assets/ 已入库
 asset-sources/
+*.mp4
