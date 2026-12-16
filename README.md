@@ -1,31 +1,109 @@
+<!--
 > 项目: snake-game
 > 类型: 工程
 > 状态: active
-> 最后活动: 2026-12-16
+> 最后活动: 2026-12-17
 > 摘要: 丛林神庙主题贪吃蛇，含经典和无尽双模式，Three.js 正交渲染与 GLSL 卡通着色，可离线打开单文件。
+-->
 
-# 贪吃蛇
+<p align="center">
+  <img src="docs/classic-home.jpg" alt="贪吃蛇 · 丛林神庙 首页" width="920">
+</p>
 
-先 `npm ci && npm run build` 生成单文件 `dist/index.html`，用支持 WebGL 2 的浏览器打开。开发用 `npm run dev`，规则回归用 `node --test src/classic/*.test.js src/endless/*.test.js`。
+<h1 align="center">贪吃蛇 · 丛林神庙</h1>
 
-## 当前状态
+<p align="center">
+  <strong>经典街机 + 肉鸽式无尽的双模式网页贪吃蛇。</strong><br>
+  Three.js 正交渲染与 GLSL 卡通着色，24 × 24 丛林神庙棋盘，单文件离线可玩。
+</p>
 
-经典模式保留 24 × 24 穿墙棋盘、连击、黑金红三种敌蛇、道具、装备和本地排行榜。点击经典模式或按空格，方向键、WASD 或在棋盘滑动转向，Esc 或 P 暂停和继续，R 重开。暂停菜单中可返回首页。分数继续使用原 localStorage 和 IndexedDB，浏览器及访问来源需一致。经典和无尽共用上次保存的非空昵称，关掉网页再打开仍可自动填入。
+<p align="center">
+  <a href="#截图"><b>截图</b></a> &nbsp;·&nbsp;
+  <a href="#两种模式"><b>两种模式</b></a> &nbsp;·&nbsp;
+  <a href="#快速开始"><b>快速开始</b></a> &nbsp;·&nbsp;
+  <a href="#操作"><b>操作</b></a> &nbsp;·&nbsp;
+  <a href="#玩法细节"><b>玩法细节</b></a> &nbsp;·&nbsp;
+  <a href="#开发"><b>开发</b></a> &nbsp;·&nbsp;
+  <a href="#许可证"><b>许可证</b></a>
+</p>
 
+<p align="center">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-263146?style=flat-square"></a>
+  <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-4b6fff?style=flat-square">
+  <img alt="Three.js" src="https://img.shields.io/badge/Three.js-r180-4b6fff?style=flat-square">
+  <img alt="Vite" src="https://img.shields.io/badge/Vite-8-7da1de?style=flat-square">
+</p>
+
+## 截图
+
+<p align="center">
+  <img src="docs/classic-play.jpg" alt="经典模式：连击、护盾、斧头与磁铁" width="900">
+  <br>
+  <sub>经典模式：24 × 24 穿墙棋盘、三种敌蛇、五种道具与连击</sub>
+</p>
+
+<p align="center">
+  <img src="docs/endless-trial.jpg" alt="无尽模式：神庙审判蓝区与金区" width="900">
+  <br>
+  <sub>无尽模式：技能构筑、神器栏与「神庙审判」限时区域</sub>
+</p>
+
+<p align="center">
+  <img src="docs/classic-mobile.jpg" alt="经典模式竖屏" width="260">
+  &nbsp;&nbsp;
+  <img src="docs/endless-trial-mobile.jpg" alt="无尽模式竖屏" width="260">
+  <br>
+  <sub>竖屏自适应：经典模式与无尽模式</sub>
+</p>
+
+## 两种模式
+
+| | | |
+|---|---|---|
+| **经典模式** 24 × 24 穿墙棋盘，黑金红三种敌蛇，五种自动生效道具与本地排行榜 | **无尽模式** 四系流派、升级三选一与六种融合，限时事件、敌蛇潮与「神庙审判」 | **离线单文件** `npm run build` 产出 `dist/index.html`，WebGL 2 浏览器直接打开 |
+
+## 快速开始
+
+```sh
+npm ci
+npm run dev     # 本地开发服务器
+npm run build   # 生成单文件 dist/index.html
+```
+
+用支持 WebGL 2 的浏览器打开 `dist/index.html` 即可离线游玩。规则回归：
+
+```sh
+node --test src/classic/*.test.js src/endless/*.test.js
+```
+
+## 操作
+
+| 操作 | 操作方式 |
+|---|---|
+| 转向 | 方向键 / WASD / 在棋盘上滑动 |
+| 进入模式（首页） | 点击按钮或按空格 |
+| 暂停与继续 | Esc / P |
+| 重开 | R |
+| 狂热 | 空格 / 点击狂热按钮 |
+| 选初始流派 | 数字 1～4 或点选 |
+| 升级选卡 | 数字 1～3 或点选 |
+| 使用神器（无尽） | Q / E 或点按 |
+| 查看技能与融合配方 | 点击技能栏 |
+
+## 玩法细节
+
+### 经典模式
+
+首页点击「经典模式」或按空格。暂停菜单中可返回首页。
+
+- 分数继续使用原 localStorage 和 IndexedDB，浏览器及访问来源需一致。经典和无尽共用上次保存的非空昵称，关掉网页再打开仍可自动填入。
 - 两个模式最多缓存两次转向。有效方向输入让蛇头提前转动，当前格剩余移动时间最多 85 毫秒，转角逐格判定，直行速度保持不变。破盾停顿仍为 420 毫秒，其间可预输入。
-- `src/main.js` 载入首页，`src/start.js` 负责对局、弹窗及输入。
-- `src/temple.webp`、`src/slick.webp`、`src/canal.webp` 和 `src/jungle.webp` 是根据两张概念图生成的首页背景、角色立绘和实战外围景观。`src/tiles.webp` 是石砖图集，`src/props.webp` 由棋盘和底栏共享，`src/icons.js` 为按钮矢量图标，`src/style.css` 控制布局和动画。
-- `src/classic/board.js` 使用正交相机和透明 WebGL 画布绘制动态角色与物品，石砖在开局时一次性绘入底图。`serpent.js` 每步更新连续蛇身的路径，帧间由 GLSL 推进鳞片和尾尖，`head.js` 将俯视插画映射到曲面并平滑转向，`temple.js` 生成与格子对齐的石砖纹理和外墙。
-- `src/classic/feedback.js` 更新计分板与道具栏。`effects.js` 负责拾取、飘分和劈石动画，磁铁同一步吸到多颗苹果时合并显示实际得分。`sound.js` 用 Web Audio 合成分层音效。
+- 底栏从左到右为减速、磁铁、护盾、斧头和三倍得分。拾取自动生效，蓝光表示生效中，计时效果显示剩余秒数。顶部星标随升级进度移动，右下角的绿条显示连击剩余时间。
 - `src/classic/rules.js` 和 `enemies/` 为共享规则。原 Phaser 入口保留在 `src/phaser.js`，旧版素材、切图工具及 `docs/design.md` 仅供旧版参考。
-
-底栏从左到右为减速、磁铁、护盾、斧头和三倍得分。拾取自动生效，蓝光表示生效中，计时效果显示剩余秒数。顶部星标随升级进度移动，右下角的绿条显示连击剩余时间。
-
-[首页截图](docs/classic-home.jpg) · [固定测试局面](docs/classic-play.jpg) · [竖屏开局](docs/classic-mobile.jpg)
 
 ### 无尽模式
 
-首页点击「无尽模式」，选择雷电、火焰、磁力或破坏作为初始流派。方向键、WASD、滑动和暂停与经典一致。开局用数字 1～4 选流派，升级用 1～3 选卡，也可以直接点选。点击技能栏可暂停并查看融合配方。
+首页点击「无尽模式」，选择雷电、火焰、磁力或破坏作为初始流派。方向键、WASD、滑动和暂停与经典一致。点击技能栏可暂停并查看融合配方。
 
 - 生存、吃果、碎石、击败敌蛇都给经验。每级三选一，技能占用六个槽位，满槽后仍可升级。每次重复强化使总分加成多 5 个百分点。各技能有独立的机制上限，到达后进入精通强化。
 - 四系各有核心和四项专属强化，另有四种通用强化和 17 种生存技能。从四级起，持有两系核心就有机会选到对应的融合。六种融合不占槽位。
@@ -42,7 +120,7 @@
 - 六种限时事件轮换。红色预警格会落石，金巢可直接撞碎。蛇身最多 60 节，每 45 秒蜕皮，速度随生存时间提升。最高分沿用 `cartoon-snake-best_rogue`，排行榜以 `mode=rogue` 独立筛选，保留前版无尽成绩。
 - 新入口使用 `src/endless/` 下的规则、卡池、战斗、事件和 UI。棋盘与角色共用经典的 Three.js 正交渲染，技能轨迹绘在棋盘和角色之间。旧版 `src/rogue/` 随原 Phaser 入口保留。
 
-[神庙审判固定局面](docs/endless-trial.jpg) · [竖屏审判](docs/endless-trial-mobile.jpg)
+## 平衡测试
 
 运行 `node tools/balance.mjs` 可复测 4 种选卡偏好 × 4 个初始流派 × 3 个种子，每局观察上限 1200 秒。用 `node tools/balance.mjs 1200 8` 可扩到 128 局。追加 `--ignore-trials` 后，脚本仍会规划避障、收集和战斗，但不再为审判改变路线或预留狂热。
 
@@ -55,6 +133,38 @@
 | 加入审判前 | ≥ 20 分钟 | 127 | 112 | 92 |
 | 审判开启，忽略区域和倒计时 | 199 秒 | 12 | 0 | 0 |
 | 审判开启，规划进区和狂热 | 546.5 秒 | 123 | 42 | 0 |
+
+## 目录
+
+| 路径 | 作用 |
+|---|---|
+| `src/main.js` | 载入首页 |
+| `src/start.js` | 对局、弹窗及输入 |
+| `src/classic/board.js` | 正交相机与透明 WebGL 画布；石砖在开局一次性绘入底图 |
+| `src/classic/serpent.js` | 每步更新连续蛇身路径，帧间由 GLSL 推进鳞片和尾尖 |
+| `src/classic/head.js` | 俯视插画映射到曲面并平滑转向 |
+| `src/classic/temple.js` | 与格子对齐的石砖纹理和外墙 |
+| `src/classic/feedback.js` | 计分板与道具栏 |
+| `src/classic/effects.js` | 拾取、飘分和劈石动画；磁铁多颗苹果合并显示得分 |
+| `src/classic/sound.js` | Web Audio 合成分层音效 |
+| `src/classic/rules.js`、`src/classic/enemies/` | 共享规则与敌蛇 |
+| `src/endless/` | 无尽模式的规则、卡池、战斗、事件和 UI |
+| `src/*.webp`、`src/icons.js`、`src/style.css` | 首页背景、角色立绘、实战外围景观、石砖图集、按钮图标与布局动画 |
+| `tools/balance.mjs` | 自动化平衡测试脚本 |
+| `docs/design.md` | 旧版美术管线记录 |
+
+`src/temple.webp`、`src/slick.webp`、`src/canal.webp` 和 `src/jungle.webp` 是根据两张概念图生成的首页背景、角色立绘和实战外围景观。`src/tiles.webp` 是石砖图集，`src/props.webp` 由棋盘和底栏共享，`src/icons.js` 为按钮矢量图标。
+
+## 开发
+
+```sh
+npm ci
+npm run dev
+npm run build
+node --test src/classic/*.test.js src/endless/*.test.js
+```
+
+依赖 Three.js（渲染）、Phaser 4（旧版入口保留）与 Vite 8（构建，单文件产物）。
 
 ## 下一步
 
