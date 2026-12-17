@@ -3,7 +3,7 @@ import { play } from '../src/core/audio.js';
 import { addFeedTap } from '../src/core/leaderboard.js';
 
 function roundRect(ctx, x, y, w, h, r) {
-  const radius = Math.min(r, w / 2, h / 2);
+  const radius = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.beginPath();
   ctx.moveTo(x + radius, y);
   ctx.lineTo(x + w - radius, y);
@@ -17,51 +17,21 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawApple(ctx, cx, cy, r, scale = 1) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(scale, scale);
-  ctx.fillStyle = 'rgba(10, 18, 8, 0.35)';
-  ctx.beginPath();
-  ctx.ellipse(0, r * 0.94, r * 0.72, r * 0.22, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#c62220';
-  ctx.beginPath();
-  ctx.moveTo(0, -r * 0.62);
-  ctx.bezierCurveTo(r * 0.95, -r * 1.04, r * 1.2, r * 0.18, r * 0.4, r * 0.72);
-  ctx.bezierCurveTo(r * 0.16, r * 0.95, -r * 0.16, r * 0.95, -r * 0.4, r * 0.72);
-  ctx.bezierCurveTo(-r * 1.2, r * 0.18, -r * 0.95, -r * 1.04, 0, -r * 0.62);
-  ctx.fill();
-  ctx.lineWidth = Math.max(2, r * 0.055);
-  ctx.strokeStyle = '#5b0d12';
-  ctx.stroke();
-  ctx.fillStyle = '#6b3d16';
-  roundRect(ctx, -r * 0.07, -r * 1.02, r * 0.14, r * 0.42, r * 0.07);
-  ctx.fill();
-  ctx.fillStyle = '#4f9d2e';
-  ctx.beginPath();
-  ctx.moveTo(0, -r * 0.86);
-  ctx.quadraticCurveTo(r * 0.46, -r * 1.34, r * 0.72, -r * 0.86);
-  ctx.quadraticCurveTo(r * 0.36, -r * 0.62, 0, -r * 0.86);
-  ctx.fill();
-  ctx.strokeStyle = '#2f6e1c';
-  ctx.lineWidth = Math.max(1.5, r * 0.035);
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ctx.beginPath();
-  ctx.ellipse(-r * 0.4, -r * 0.28, r * 0.14, r * 0.26, -0.6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
 export function createFeed(state, { refreshHud }) {
-  let hero = null;
-  loadImage('./assets/slick.png')
-    .then((image) => {
-      hero = image;
-      refreshHud(true);
-    })
-    .catch(() => {});
+  const images = {};
+  const wanted = {
+    hero: './assets/ui/feed-hero.png',
+    apple: './assets/ui/feed-apple.png',
+    appleActive: './assets/ui/feed-apple-active.png',
+  };
+  for (const [key, src] of Object.entries(wanted)) {
+    loadImage(src)
+      .then((image) => {
+        images[key] = image;
+        refreshHud(true);
+      })
+      .catch(() => {});
+  }
 
   let time = 0;
   let pulse = 0;
@@ -70,7 +40,7 @@ export function createFeed(state, { refreshHud }) {
   let appleRect = { x: 0, y: 0, w: 0, h: 0 };
   let press = null;
   let lastTapAt = -Infinity;
-  let backdrop = 0;
+  let backdrop = 1;
 
   function triggerTap() {
     const total = addFeedTap();
@@ -85,105 +55,115 @@ export function createFeed(state, { refreshHud }) {
     refreshHud(true);
   }
 
+  function drawMotes(ctx, box, u) {
+    for (let i = 0; i < 24; i++) {
+      const bx = box.left + ((((i * 53) % 100) / 100) * (box.right - box.left));
+      const by = box.top + ((((i * 31) % 100) / 100) * (box.bottom - box.top));
+      const phase = (time * 0.14 + i * 0.11) % 1;
+      const x = bx + Math.sin(time * 0.6 + i) * 6 * u;
+      const y = by - phase * 46 * u;
+      const alpha = 0.08 + 0.5 * Math.max(0, Math.sin(phase * Math.PI));
+      ctx.fillStyle = `rgba(255,245,101,${alpha * 0.25})`;
+      ctx.beginPath();
+      ctx.arc(x, y, 4.2 * u, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255,250,176,${alpha})`;
+      ctx.beginPath();
+      ctx.arc(x, y, 1.7 * u, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   function drawHud(ctx, layout) {
     const { box, width, height } = layout;
-    const font = layout.fontFamily;
-    const s = Math.max(0.78, Math.min(width / 390, height / 844));
-    backdrop = s;
+    const font = layout.fontFamily || 'sans-serif';
+    const bw = box.right - box.left;
+    const bh = box.bottom - box.top;
+    const u = Math.min(bw / 292, bh / 506);
+    backdrop = Math.max(0.7, u);
+    const cx = (box.left + box.right) / 2;
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // 画布背景由 WebGL 场景绘制，这里只画 Feed 安全区内的即时互动内容。
-    const panelX = box.left + 4 * s;
-    const panelW = Math.max(80, box.right - box.left - 8 * s);
-    const panelY = box.top + 4 * s;
-    const panelH = Math.max(120, box.bottom - box.top - 8 * s);
-    ctx.fillStyle = 'rgba(9, 25, 15, 0.30)';
-    roundRect(ctx, panelX, panelY, panelW, panelH, 22 * s);
-    ctx.fill();
-
-    let y = box.top + 24 * s;
-    ctx.font = `900 ${40 * s}px ${font}`;
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 7 * s;
-    ctx.strokeStyle = '#32160a';
-    ctx.strokeText('贪吃蛇', (box.left + box.right) / 2, y);
-    ctx.fillStyle = '#ffd54a';
-    ctx.fillText('贪吃蛇', (box.left + box.right) / 2, y);
-
-    y += 34 * s;
-    const ribbonW = 132 * s;
-    const ribbonH = 26 * s;
-    ctx.fillStyle = '#7c4a22';
-    roundRect(ctx, (box.left + box.right) / 2 - ribbonW / 2, y - ribbonH / 2, ribbonW, ribbonH, 8 * s);
-    ctx.fill();
-    ctx.strokeStyle = '#f2d082';
-    ctx.lineWidth = 2 * s;
-    ctx.stroke();
-    ctx.fillStyle = '#fff3c9';
-    ctx.font = `700 ${16 * s}px ${font}`;
-    ctx.fillText('丛 林 神 庙', (box.left + box.right) / 2, y + 1 * s);
-
-    // 主视觉：使用原版红领巾绿蛇。
-    const heroTop = y + 20 * s;
-    const heroSize = Math.min(panelW * 0.72, panelH * 0.40, 230 * s);
-    const heroX = (box.left + box.right) / 2 - heroSize / 2;
-    if (hero) {
-      const sc = pulse > 0 ? 1 + Math.sin((1 - pulse) * Math.PI) * 0.035 : 1;
-      ctx.save();
-      ctx.translate((box.left + box.right) / 2, heroTop + heroSize / 2);
-      ctx.scale(sc, sc);
-      ctx.drawImage(hero, -heroSize / 2, -heroSize / 2, heroSize, heroSize);
+    drawMotes(ctx, box, Math.max(0.7, u));
+    const hero = images.hero;
+    const apple = pulse > 0.35 && images.appleActive ? images.appleActive : images.apple;
+    if (!hero || !apple) {
+      ctx.fillStyle = '#fff4cf';
+      ctx.font = `900 ${15 * u}px "PingFang SC", ${font}`;
+      ctx.fillText('丛林神庙加载中…', cx, box.top + bh * 0.5);
+      appleRect = { x: 0, y: 0, w: 0, h: 0 };
       ctx.restore();
-    } else {
-      ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      roundRect(ctx, heroX, heroTop, heroSize, heroSize, 24 * s);
-      ctx.fill();
+      return;
     }
 
-    // 可点击的苹果：目标区至少 88×88（按 720 设计宽约 48pt）。
-    const appleY = heroTop + heroSize + 54 * s;
-    const appleR = 42 * s;
-    const hit = Math.max(92 * s, 88);
+    const heroH = Math.min(bh * 0.6, bw * 1.2, 310 * u);
+    const heroW = heroH * (343.1875 / 494.484375);
+    const heroTop = box.top + 2 * u;
+    ctx.drawImage(hero, cx - heroW / 2, heroTop, heroW, heroH);
+
+    const slotSize = Math.min(bw * 0.36, 112 * u, bh * 0.24);
+    const appleScale = 144.828125 / 112.828125;
+    const drawSize = slotSize * appleScale;
+    const appleCenterY = heroTop + heroH + 14 * u + drawSize / 2;
+    const hitSize = Math.max(110 * u, slotSize * 1.04);
     appleRect = {
-      x: (box.left + box.right) / 2 - hit / 2,
-      y: appleY - hit / 2,
-      w: hit,
-      h: hit,
+      x: cx - hitSize / 2,
+      y: appleCenterY - hitSize / 2,
+      w: hitSize,
+      h: hitSize,
     };
-    const scale = pulse > 0 ? 0.78 + Math.sin((1 - pulse) * Math.PI) * 0.34 : 1;
-    drawApple(ctx, (box.left + box.right) / 2, appleY, appleR, scale);
+    const pulseScale = pulse > 0 ? 1 + Math.sin((1 - pulse) * Math.PI) * 0.08 : 1;
+    ctx.save();
+    ctx.translate(cx, appleCenterY);
+    ctx.scale(pulseScale, pulseScale);
+    if (pulse > 0) {
+      const t = 1 - pulse;
+      ctx.globalAlpha = Math.max(0, 0.6 * (1 - t));
+      ctx.strokeStyle = '#ffe37a';
+      ctx.lineWidth = Math.max(2, 3 * u);
+      ctx.beginPath();
+      ctx.arc(0, 0, (slotSize * 0.56 + t * slotSize * 0.18), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    ctx.drawImage(apple, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+    ctx.restore();
 
     if (gainAge > 0 && gainAge < 0.8) {
       const p = gainAge / 0.8;
       ctx.globalAlpha = Math.max(0, 1 - p);
-      ctx.fillStyle = '#ffe36a';
-      ctx.strokeStyle = '#4a2308';
-      ctx.lineWidth = 4 * s;
-      ctx.font = `900 ${24 * s}px ${font}`;
-      const gy = appleY - 58 * s - p * 24 * s;
-      ctx.strokeText('+' + lastGain, (box.left + box.right) / 2 + 44 * s, gy);
-      ctx.fillText('+' + lastGain, (box.left + box.right) / 2 + 44 * s, gy);
+      ctx.font = `900 ${24 * u}px "Arial Black", "PingFang SC", ${font}`;
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 5 * u;
+      ctx.strokeStyle = '#351906';
+      const gx = cx + slotSize * 0.52;
+      const gy = appleCenterY - slotSize * 0.35 - p * 28 * u;
+      ctx.strokeText('+' + lastGain, gx, gy);
+      ctx.fillStyle = '#ffde48';
+      ctx.fillText('+' + lastGain, gx, gy);
       ctx.globalAlpha = 1;
     }
 
-    const infoY = appleY + 56 * s;
-    ctx.fillStyle = '#fff8dc';
-    ctx.font = `700 ${15 * s}px ${font}`;
-    ctx.fillText('轻点苹果喂蛇', (box.left + box.right) / 2, infoY, panelW - 20 * s);
-    ctx.fillStyle = '#d8f2a8';
-    ctx.font = `600 ${13 * s}px ${font}`;
-    const count = state.feedTaps || 0;
-    ctx.fillText(count ? `已喂食 ${count} 口` : '蛇蛇正在等你投喂', (box.left + box.right) / 2, infoY + 20 * s, panelW - 20 * s);
-
-    // 底部提示留在 Feed 安全区内，不遮挡平台主按钮。
-    ctx.fillStyle = 'rgba(6, 18, 10, 0.58)';
-    roundRect(ctx, box.left + 10 * s, box.bottom - 46 * s, panelW - 12 * s, 38 * s, 12 * s);
+    const plateW = Math.min(bw - 14 * u, 252 * u);
+    const plateH = 38 * u;
+    const plateY = box.bottom - plateH - 3 * u;
+    roundRect(ctx, cx - plateW / 2, plateY, plateW, plateH, 12 * u);
+    ctx.fillStyle = 'rgba(11, 31, 47, 0.9)';
     ctx.fill();
-    ctx.fillStyle = '#f6f3dc';
-    ctx.font = `600 ${12 * s}px ${font}`;
-    ctx.fillText('进入详情挑战完整玩法', (box.left + box.right) / 2, box.bottom - 26 * s, panelW - 28 * s);
+    ctx.lineWidth = Math.max(2, 2 * u);
+    ctx.strokeStyle = '#6fa3b9';
+    ctx.stroke();
+    const count = state.feedTaps || 0;
+    const label = count ? `已喂食 ${count} 口 · 轻点苹果` : '轻点苹果喂蛇';
+    ctx.font = `900 ${14 * u}px "PingFang SC", Microsoft YaHei, ${font}`;
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 2.2 * u;
+    ctx.strokeStyle = '#0e2331';
+    ctx.strokeText(label, cx, plateY + plateH / 2 + 1, plateW - 20 * u);
+    ctx.fillStyle = '#fff4cf';
+    ctx.fillText(label, cx, plateY + plateH / 2 + 1, plateW - 20 * u);
     ctx.restore();
   }
 
@@ -192,20 +172,18 @@ export function createFeed(state, { refreshHud }) {
       return 'temple';
     },
     update(_time, elapsed) {
-      time = _time;
+      time = _time || 0;
       const was = pulse;
       if (pulse > 0) pulse = Math.max(0, pulse - elapsed * 2.6);
       if (gainAge >= 0 && gainAge < 0.8) gainAge += elapsed;
-      else if (was > 0 && pulse === 0) {
-        refreshHud(true);
-      }
+      else if (was > 0 && pulse === 0) refreshHud(true);
       if (gainAge >= 0.8 && gainAge < 1 && pulse === 0) {
         gainAge = 1;
         refreshHud(true);
       }
     },
     hudLive() {
-      return pulse > 0;
+      return true;
     },
     drawHud,
     input(type, point, event) {

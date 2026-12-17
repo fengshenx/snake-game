@@ -12,6 +12,7 @@ import { cards, describe, fusions, schools, slots, starters } from '../src/endle
 import { relics } from '../src/endless/survival.js';
 import { events } from '../src/endless/events.js';
 import { overlay } from '../src/endless/overlay.js';
+import { loadUiSkin, designMap, drawFull, drawClip } from '../src/ui/skin.js';
 import { beep, isMuted, mute, play } from '../src/core/audio.js';
 import { COLS, SPEEDUP_EVERY } from '../src/core/constants.js';
 import {
@@ -61,10 +62,11 @@ function wrapText(ctx, text, maxWidth) {
       lines.push('');
       continue;
     }
+    const closed = '，。！？；：、）】》」』.,!?;:%)]}';
     let line = '';
     for (const char of para) {
       const next = line + char;
-      if (line && ctx.measureText(next).width > maxWidth) {
+      if (line && ctx.measureText(next).width > maxWidth && !closed.includes(char)) {
         lines.push(line);
         line = char;
       } else {
@@ -103,12 +105,13 @@ function cardBadge(card) {
 }
 
 export async function createDetail(state, refreshHud, view) {
-  const [tiles, propsImage, headImage, viperImage, heroImage] = await Promise.all([
+  const [tiles, propsImage, headImage, viperImage, heroImage, skin] = await Promise.all([
     loadImage('./assets/tiles.jpg'),
     loadImage('./assets/props.png'),
     loadImage('./assets/head.png'),
     loadImage('./assets/viper.png'),
     loadImage('./assets/slick.png'),
+    loadUiSkin(),
   ]);
   const propsTexture = imageTexture(propsImage, true);
   const assets = {
@@ -128,7 +131,7 @@ export async function createDetail(state, refreshHud, view) {
   view.setBoard(board);
 
   let FONT = 'sans-serif';
-  const ctrl = { board, assets, heroImage };
+  const ctrl = { board, assets, heroImage, skin, time: 0 };
 
   class Classic extends withRules(class {}) {
     constructor() {
@@ -474,7 +477,7 @@ export async function createDetail(state, refreshHud, view) {
     },
 
     hudLive() {
-      return this.screen === 'playing';
+      return this.screen === 'playing' || this.screen === 'home';
     },
 
     drawHud(ctx, layout) {
@@ -496,6 +499,7 @@ export async function createDetail(state, refreshHud, view) {
     },
 
     update(_time, elapsed) {
+      this.time = _time || 0;
       const g = this.game;
       if (this.screen === 'playing' && g) {
         if (g.state === 'playing') {
@@ -681,161 +685,648 @@ export async function createDetail(state, refreshHud, view) {
     },
   });
 
-  // ---- 绘图基础 ----
+  // ---- 原版移动端 UI 皮肤渲染 ----
+  const { images: UI, icons: ICON, meta: M } = skin;
   const fontOf = (size, weight = 600) => `${weight} ${size}px ${FONT}`;
+  const headerFont = (size) => `900 ${size}px "Arial Black", "PingFang SC", ${FONT}`;
+  const bodyFont = (size, weight = 900) => `${weight} ${size}px "PingFang SC", "Microsoft YaHei", ${FONT}`;
 
-  function hit(id, x, y, w, h) {
+  function hitDesign(id, map, r, minCss = 48) {
+    let x = map.x(r.x);
+    let y = map.y(r.y);
+    let w = map.len(r.w);
+    let h = map.len(r.h);
+    if (w < minCss) {
+      x -= (minCss - w) / 2;
+      w = minCss;
+    }
+    if (h < minCss) {
+      y -= (minCss - h) / 2;
+      h = minCss;
+    }
     ctrl.hits.push({ id, x, y, w, h });
   }
 
-  function drawText(ctx, text, x, y, size, color, opts = {}) {
-    ctx.font = fontOf(size, opts.weight || 600);
+  function drawStyled(ctx, map, text, r, opts = {}) {
+    const size = (opts.size || 16) * map.k;
+    const family = opts.family === 'header' ? headerFont(size) : bodyFont(size, opts.weight || 900);
+    ctx.font = family;
     ctx.textAlign = opts.align || 'left';
     ctx.textBaseline = 'middle';
+    const maxW = opts.maxWidth ? opts.maxWidth * map.k : undefined;
+    const cy = map.y(r.y + r.h / 2);
+    const anchorX =
+      opts.align === 'center'
+        ? map.x(r.x + r.w / 2)
+        : opts.align === 'right'
+          ? map.x(r.x + r.w)
+          : map.x(r.x);
+    ctx.save();
+    ctx.translate(anchorX, cy);
+    if (opts.scaleX) ctx.scale(opts.scaleX, 1);
+    if (opts.shadow) {
+      ctx.fillStyle = opts.shadow;
+      ctx.fillText(text, 0, (opts.shadowY || 1.5) * map.k, maxW);
+    }
     if (opts.stroke) {
       ctx.lineJoin = 'round';
-      ctx.lineWidth = opts.strokeWidth || Math.max(2, size * 0.16);
+      ctx.lineWidth = (opts.strokeWidth || size * 0.15) * (map.k > 0 ? 1 : 1);
+      if (opts.strokeWidth) ctx.lineWidth = opts.strokeWidth * map.k;
       ctx.strokeStyle = opts.stroke;
-      ctx.strokeText(text, x, y, opts.maxWidth || 10000);
+      ctx.strokeText(text, 0, 0, maxW);
     }
-    ctx.fillStyle = color;
-    ctx.fillText(text, x, y, opts.maxWidth || 10000);
+    ctx.fillStyle = opts.color || '#fff';
+    ctx.fillText(text, 0, 0, maxW);
+    ctx.restore();
   }
 
-  function panel(ctx, x, y, w, h, fill = 'rgba(10, 24, 14, 0.64)', stroke = 'rgba(246, 224, 160, 0.32)', r = 12) {
-    roundRect(ctx, x, y, w, h, r);
-    ctx.fillStyle = fill;
-    ctx.fill();
-    if (stroke) {
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-    }
-  }
-
-  function drawButton(ctx, id, x, y, w, h, label, opts = {}) {
-    const pressed = ctrl.pressed?.id === id;
-    const r = opts.radius ?? Math.min(14, h * 0.3);
-    const primary = opts.primary;
-    const danger = opts.danger;
-    roundRect(ctx, x, y, w, h, r);
-    if (primary) {
-      ctx.fillStyle = pressed ? '#c98b1c' : '#f0b52d';
-    } else if (danger) {
-      ctx.fillStyle = pressed ? '#7f231b' : '#a63227';
-    } else {
-      ctx.fillStyle = pressed ? 'rgba(92, 60, 26, 0.95)' : 'rgba(62, 39, 18, 0.9)';
-    }
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = primary ? '#5d370b' : danger ? '#3f110e' : 'rgba(255, 224, 160, 0.58)';
-    ctx.stroke();
-    const color = primary ? '#3a2006' : '#fff4d2';
-    if (opts.sub) {
-      drawText(ctx, label, x + w / 2, y + h * 0.38, Math.min(opts.size || 16, h * 0.36), color, {
-        align: 'center',
-        weight: 800,
-        maxWidth: w - 16,
-      });
-      drawText(ctx, opts.sub, x + w / 2, y + h * 0.7, Math.max(9, Math.min(11.5, h * 0.24)), primary ? '#5d3a10' : '#d9c9a6', {
-        align: 'center',
-        weight: 500,
-        maxWidth: w - 16,
-      });
-    } else {
-      drawText(ctx, label, x + w / 2, y + h / 2 + 1, Math.min(opts.size || 16, h * 0.42), color, {
-        align: 'center',
-        weight: 700,
-        maxWidth: w - 14,
-      });
-    }
-    if (!opts.disabled) hit(id, x, y, w, h);
-  }
-
-  function drawIconButton(ctx, id, x, y, size, kind) {
-    const pressed = ctrl.pressed?.id === id;
-    roundRect(ctx, x, y, size, size, size * 0.28);
-    ctx.fillStyle = pressed ? 'rgba(106, 70, 30, 0.96)' : 'rgba(42, 26, 12, 0.78)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 226, 157, 0.62)';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    const cx = x + size / 2;
-    const cy = y + size / 2;
-    const r = size * 0.25;
+  function measureTextDesign(ctx, text, size, font = 'header', weight = 900) {
     ctx.save();
-    ctx.strokeStyle = '#fff2c8';
-    ctx.fillStyle = '#fff2c8';
-    ctx.lineWidth = Math.max(2, size * 0.07);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    if (kind === 'pause') {
-      roundRect(ctx, cx - r * 0.62, cy - r, r * 0.48, r * 2, r * 0.16);
-      ctx.fill();
-      roundRect(ctx, cx + r * 0.14, cy - r, r * 0.48, r * 2, r * 0.16);
-      ctx.fill();
-    } else if (kind === 'sound' || kind === 'mute') {
+    ctx.font = font === 'header' ? headerFont(size) : bodyFont(size, weight);
+    const w = ctx.measureText(text).width / 390 * (390 / 390);
+    ctx.restore();
+    return w;
+  }
+
+  function measureDesign(ctx, map, text, size, font = 'header', weight = 900) {
+    ctx.save();
+    ctx.font = font === 'header' ? headerFont(size * map.k) : bodyFont(size * map.k, weight);
+    const w = ctx.measureText(text).width / map.k;
+    ctx.restore();
+    return w;
+  }
+
+  function drawOverlay(ctx, layout, alpha = 0.7) {
+    ctx.fillStyle = `rgba(7, 45, 50, ${alpha})`;
+    ctx.fillRect(0, 0, layout.width, layout.height);
+  }
+
+  function drawMotes(ctx, map, t) {
+    for (let i = 0; i < 36; i++) {
+      const bx = (((i * 47) % 100) / 100) * 390;
+      const by = (((i * 31) % 100) / 100) * 844;
+      const phase = (t * 0.14 + i * 0.09) % 1;
+      const x = bx + Math.sin(t * 0.6 + i) * 7 - phase * 4;
+      const y = by - phase * 74;
+      const alpha = 0.08 + 0.58 * Math.max(0, Math.sin(phase * Math.PI));
+      ctx.fillStyle = `rgba(255, 245, 101, ${alpha * 0.28})`;
       ctx.beginPath();
-      ctx.moveTo(cx - r * 1.05, cy - r * 0.38);
-      ctx.lineTo(cx - r * 0.48, cy - r * 0.38);
-      ctx.lineTo(cx + r * 0.05, cy - r * 0.9);
-      ctx.lineTo(cx + r * 0.05, cy + r * 0.9);
-      ctx.lineTo(cx - r * 0.48, cy + r * 0.38);
-      ctx.lineTo(cx - r * 1.05, cy + r * 0.38);
-      ctx.closePath();
+      ctx.arc(map.x(x), map.y(y), Math.max(1.5, map.len(4.4)), 0, Math.PI * 2);
       ctx.fill();
-      if (kind === 'mute') {
-        ctx.beginPath();
-        ctx.moveTo(cx + r * 0.38, cy - r * 0.45);
-        ctx.lineTo(cx + r * 1.15, cy + r * 0.45);
-        ctx.moveTo(cx + r * 1.15, cy - r * 0.45);
-        ctx.lineTo(cx + r * 0.38, cy + r * 0.45);
-        ctx.stroke();
-      } else {
-        ctx.beginPath();
-        ctx.arc(cx + r * 0.18, cy, r * 0.62, -0.9, 0.9);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(cx + r * 0.18, cy, r * 1.12, -0.82, 0.82);
-        ctx.stroke();
-      }
-    } else if (kind === 'help') {
-      drawText(ctx, '?', cx, cy + 1, size * 0.56, '#fff2c8', { align: 'center', weight: 900 });
+      ctx.fillStyle = `rgba(255, 250, 176, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(map.x(x), map.y(y), Math.max(1, map.len(1.8)), 0, Math.PI * 2);
+      ctx.fill();
     }
-    ctx.restore();
-    hit(id, x, y, size, size);
   }
 
-  function drawHeart(ctx, cx, cy, r, color, filled) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(cx, cy + r * 0.82);
-    ctx.bezierCurveTo(cx - r * 1.45, cy - r * 0.05, cx - r * 0.74, cy - r * 1.05, cx, cy - r * 0.3);
-    ctx.bezierCurveTo(cx + r * 0.74, cy - r * 1.05, cx + r * 1.45, cy - r * 0.05, cx, cy + r * 0.82);
-    ctx.closePath();
-    if (filled) {
-      ctx.fillStyle = color || '#ff4457';
-      ctx.fill();
-      ctx.strokeStyle = '#5c1220';
-      ctx.lineWidth = Math.max(1, r * 0.18);
-      ctx.stroke();
-    } else {
-      ctx.strokeStyle = 'rgba(255, 208, 208, 0.45)';
-      ctx.lineWidth = Math.max(1.2, r * 0.2);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  function medal(ctx, cx, cy, r, color, glyph) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(20, 14, 8, 0.82)';
+  function pressTint(ctx, map, r) {
+    roundRect(ctx, map.x(r.x), map.y(r.y), map.len(r.w), map.len(r.h), map.len(10));
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
     ctx.fill();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = Math.max(2, r * 0.14);
+  }
+
+  function drawRound(ctx, map, id, r, image) {
+    ctx.drawImage(image, map.x(r.x), map.y(r.y), map.len(r.w), map.len(r.h));
+    if (ctrl.pressed?.id === id) {
+      ctx.save();
+      ctx.globalAlpha = 0.25;
+      ctx.fillStyle = '#000';
+      ctx.beginPath();
+      ctx.arc(map.x(r.x + r.w / 2), map.y(r.y + r.h / 2), map.len(r.w * 0.46), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    hitDesign(id, map, r);
+  }
+
+  function drawNine(ctx, img, dx, dy, dw, dh, srcInset, dstInset) {
+    const sw = img.width;
+    const sh = img.height;
+    const inset = Math.min(srcInset, sw / 3, sh / 3);
+    const di = Math.min(dstInset, dw / 3, dh / 3);
+    const sx = [0, inset, sw - inset];
+    const sws = [inset, sw - 2 * inset, inset];
+    const sy = [0, inset, sh - inset];
+    const shs = [inset, sh - 2 * inset, inset];
+    const dxs = [dx, dx + di, dx + dw - di];
+    const dws = [di, dw - 2 * di, di];
+    const dys = [dy, dy + di, dy + dh - di];
+    const dhs = [di, dh - 2 * di, di];
+    for (let iy = 0; iy < 3; iy++) {
+      for (let ix = 0; ix < 3; ix++) {
+        if (sws[ix] <= 0 || shs[iy] <= 0 || dws[ix] <= 0 || dhs[iy] <= 0) continue;
+        ctx.drawImage(img, sx[ix], sy[iy], sws[ix], shs[iy], dxs[ix], dys[iy], dws[ix], dhs[iy]);
+      }
+    }
+  }
+
+  function drawButtonSkin(ctx, map, id, r, label, opts = {}) {
+    const green = opts.variant === 'green';
+    const img = green ? UI.btnGreen : UI.btnBlue;
+    const pad = 12;
+    const pressed = !!id && ctrl.pressed?.id === id;
+    const dx = map.x(r.x - pad);
+    const dy = map.y(r.y - pad);
+    const dw = map.len(r.w + pad * 2);
+    const dh = map.len(r.h + pad * 2);
+    ctx.save();
+    if (opts.disabled) ctx.globalAlpha = 0.45;
+    if (pressed) {
+      ctx.globalAlpha = 0.86;
+      ctx.translate(0, map.len(1.4));
+    }
+    drawNine(ctx, img, dx, dy, dw, dh, 52, 25 * map.k);
+    ctx.restore();
+    const fs = opts.size || 20;
+    drawStyled(
+      ctx,
+      map,
+      label,
+      r,
+      {
+        size: fs,
+        align: 'center',
+        family: 'body',
+        weight: 900,
+        color: '#fffbeb',
+        stroke: green ? '#123b1b' : '#0e2331',
+        strokeWidth: fs * 0.105,
+        shadow: green ? '#194d18' : '#0e2331',
+        shadowY: fs * 0.09,
+        maxWidth: r.w - 18,
+      },
+    );
+    if (id && !opts.disabled) hitDesign(id, map, r);
+  }
+
+  function drawDialogPanel(ctx, map, kind) {
+    const image = kind === 'short' ? UI.dialogShort : kind === 'mid' ? UI.dialogMid : UI.dialogShell;
+    const clipKey = kind === 'short' ? 'dialog_short_clip' : kind === 'mid' ? 'dialog_mid_clip' : 'dialog_shell_clip';
+    const rectKey = kind === 'short' ? 'dialog_short' : kind === 'mid' ? 'dialog_mid' : 'dialog_shell';
+    drawClip(ctx, map, image, M[clipKey]);
+    return M[rectKey];
+  }
+
+  function drawDialogClose(ctx, map, panel, actionId) {
+    const r = { x: panel.x + 296.33, y: panel.y + 19, w: 40.67, h: 40.67 };
+    const clip = { x: r.x - 4, y: r.y - 4, w: 48.67, h: 48.67 };
+    ctx.drawImage(UI.dialogClose, map.x(clip.x), map.y(clip.y), map.len(clip.w), map.len(clip.h));
+    hitDesign(actionId, map, r);
+  }
+
+  function drawDialogTitle(ctx, map, panel, text, opts = {}) {
+    const y = panel.y + (opts.top ?? 29) + 18;
+    drawStyled(
+      ctx,
+      map,
+      text,
+      { x: panel.x + 20, y: y - 18, w: panel.w - 40, h: 36 },
+      {
+        size: opts.size || 30,
+        align: 'center',
+        family: 'body',
+        weight: 900,
+        color: '#ffd65b',
+        stroke: '#151f20',
+        strokeWidth: 4,
+        shadow: '#131c21',
+        shadowY: 3,
+        maxWidth: panel.w - 100,
+      },
+    );
+    return y;
+  }
+
+  function emblemImage(key) {
+    if (key === 'pull') return ICON.magnet;
+    if (key === 'crush') return ICON.axe;
+    return ICON[key] || ICON.golden;
+  }
+
+  function tintName(card) {
+    if (card.gift) return 'gift';
+    if (card.life) return 'life';
+    if (card.school && schools[card.school]) return card.school;
+    return 'neutral';
+  }
+
+  function tintColor(card) {
+    if (card.gift) return '#ffd759';
+    if (card.life) return '#ff99ac';
+    return schools[card.school]?.color || '#a1f074';
+  }
+
+  function vitalStatus(g) {
+    const l = g.life;
+    return l.soul
+      ? '蛇魂 · 还差 ' + l.goal + ' 杀 / ' + l.soul.toFixed(1) + 's'
+      : l.frozen
+        ? '冻结 ' + Math.ceil(l.frozen) + 's'
+        : l.ghost
+          ? '幽灵 ' + Math.ceil(l.ghost) + 's'
+          : g.selfInvuln || g.frenzy
+            ? '无敌 ' + Math.ceil(Math.max(g.selfInvuln, g.frenzy?.left || 0)) + 's'
+            : l.insurance
+              ? '免死就绪'
+              : l.lucky
+                ? '幸运 ×' + l.lucky
+                : l.recoveryLeft && l.hp < l.max
+                  ? '回血冷却 ' + Math.ceil(l.recoveryLeft) + 's'
+                  : '生命 ' + l.hp + '/' + l.max;
+  }
+
+  function effectActive(g, type) {
+    const fx = g.effects || {};
+    if (type === 'magnet' || type === 'axe') {
+      return (g.equips || []).includes(type) || (fx[type] || 0) > 0;
+    }
+    return (fx[type] || 0) > 0;
+  }
+
+  function drawHeaderHud(ctx, map, g, rogue) {
+    const growth = M[rogue ? 'endless:#growth' : 'classic:#growth'];
+    const pointsRect = M[rogue ? 'endless:#points' : 'classic:#points'];
+    const padX = growth.w * (8 / 79);
+    const gap = growth.w * (6 / 79);
+    const scoreText = formatNumber(g.score);
+    const scoreMeasure = measureDesign(ctx, map, scoreText, 22.23, 'header') * 0.86;
+    const pointsW = Math.max(14.06, scoreMeasure);
+    const scoreY = pointsRect.y + pointsRect.h / 2;
+    drawStyled(ctx, map, scoreText, { x: growth.x + padX, y: pointsRect.y, w: pointsW, h: pointsRect.h }, {
+      size: 22.23,
+      align: 'left',
+      family: 'header',
+      color: '#ffca4a',
+      stroke: '#0c110f',
+      strokeWidth: 3.401,
+      shadow: '#0c110f',
+      shadowY: 1.778,
+      scaleX: 0.86,
+    });
+    const trackX = growth.x + padX + pointsW + gap;
+    const trackW = growth.w - padX * 2 - pointsW - gap;
+    const trackRect = M[rogue ? 'endless:#track' : 'classic:#track'];
+    const trackY = trackRect.y;
+    const trackH = trackRect.h;
+    const clip = { x: trackX - 4, y: trackY - 4, w: trackW + 8, h: trackH + 8 };
+    ctx.drawImage(UI.track, map.x(clip.x), map.y(clip.y), map.len(clip.w), map.len(clip.h));
+    const progress = rogue
+      ? Math.min(g.need, Math.floor(g.xp)) / g.need
+      : (g.eaten % SPEEDUP_EVERY) / SPEEDUP_EVERY;
+    const p = Math.max(0, Math.min(1, progress));
+    if (p > 0.001) {
+      const img = UI.trackFill;
+      const cropW = Math.max(1, Math.round(8 + (img.width - 16) * p));
+      const destW = 4 + trackW * p;
+      ctx.drawImage(img, 0, 0, cropW, img.height, map.x(clip.x), map.y(clip.y), map.len(destW), map.len(clip.h));
+    }
+    const star = M[rogue ? 'endless:#track .star' : 'classic:#track .star'];
+    const starSize = star.w;
+    const starCx = trackX + trackW * p;
+    const starCy = pointsRect.y + pointsRect.h / 2;
+    ctx.drawImage(
+      ICON.double,
+      map.x(starCx - starSize / 2),
+      map.y(starCy - starSize / 2),
+      map.len(starSize),
+      map.len(starSize),
+    );
+    const levelRect = M[rogue ? 'endless:#level' : 'classic:#level'];
+    drawStyled(ctx, map, 'Lv.' + String(g.level).padStart(2, '0'), levelRect, {
+      size: 20.229,
+      align: 'left',
+      family: 'header',
+      color: '#fffefa',
+      stroke: '#0c110f',
+      strokeWidth: 3.401,
+      shadow: '#0c110f',
+      shadowY: 1.778,
+    });
+    if (rogue) {
+      const rc = M['endless:#runClock strong'];
+      drawStyled(ctx, map, clockText(g.elapsed), rc, {
+        size: 19.5195,
+        align: 'left',
+        family: 'header',
+        color: '#ffdb66',
+        stroke: '#0b1b28',
+        strokeWidth: 2.252,
+        shadow: '#071624',
+        shadowY: 1.502,
+      });
+    }
+    const bestRect = M[rogue ? 'endless:#best' : 'classic:#best'];
+    const applesRect = M[rogue ? 'endless:#apples' : 'classic:#apples'];
+    const recordRight = bestRect.x + bestRect.w;
+    const rowCy = bestRect.y + bestRect.h / 2;
+    const highText = formatNumber(g.best);
+    const highW = Math.max(14.06, measureDesign(ctx, map, highText, 22.23, 'header') * 0.86);
+    const cupSize = applesRect.h;
+    const cupX = recordRight - highW - cupSize;
+    drawStyled(ctx, map, highText, { x: recordRight - highW, y: bestRect.y, w: highW, h: bestRect.h }, {
+      size: 22.23,
+      align: 'left',
+      family: 'header',
+      color: '#fffefa',
+      stroke: '#0c110f',
+      strokeWidth: 3.401,
+      shadow: '#0c110f',
+      shadowY: 1.778,
+      scaleX: 0.86,
+    });
+    ctx.drawImage(ICON.cup, map.x(cupX), map.y(bestRect.y), map.len(cupSize), map.len(cupSize));
+    const countText = rogue
+      ? Math.min(g.need, Math.floor(g.xp)) + '/' + g.need
+      : (g.eaten % SPEEDUP_EVERY) + '/' + SPEEDUP_EVERY;
+    const countW = Math.max(14, measureDesign(ctx, map, countText, 22.23, 'header') * 0.86);
+    const applesRight = cupX - 16.67;
+    const countX = applesRight - 2.34 - countW;
+    drawStyled(ctx, map, countText, { x: countX, y: applesRect.y, w: countW, h: applesRect.h }, {
+      size: 22.23,
+      align: 'left',
+      family: 'header',
+      color: '#fffefa',
+      stroke: '#0c110f',
+      strokeWidth: 3.401,
+      shadow: '#0c110f',
+      shadowY: 1.778,
+      scaleX: 0.86,
+    });
+    const fruitIcon = rogue ? ICON.double : ICON.fruit;
+    ctx.drawImage(
+      fruitIcon,
+      map.x(countX - 2.34 - cupSize),
+      map.y(applesRect.y),
+      map.len(cupSize),
+      map.len(cupSize),
+    );
+  }
+
+  function drawSlotsAndChain(ctx, map, g) {
+    const slotsList = M[g.mode === 'rogue' ? 'endless:slots' : 'classic:slots'];
+    for (const slot of slotsList) {
+      if (!effectActive(g, slot.type)) continue;
+      const img = UI['slot' + slot.type.charAt(0).toUpperCase() + slot.type.slice(1)];
+      if (!img) continue;
+      const activePad = 16;
+      ctx.drawImage(
+        img,
+        map.x(slot.x - activePad),
+        map.y(slot.y - activePad),
+        map.len(slot.w + activePad * 2),
+        map.len(slot.h + activePad * 2),
+      );
+      let badge = '';
+      if (slot.type === 'slow' || slot.type === 'double') {
+        const amt = g.effects?.[slot.type] || 0;
+        if (amt > 0) badge = Math.ceil(amt) + 's';
+      } else if (slot.type === 'axe' && g.mode === 'rogue' && (g.equips || []).includes('axe')) {
+        badge = String(g.charges ?? '');
+      }
+      if (badge) {
+        drawStyled(ctx, map, badge, {
+          x: slot.x + slot.w * 0.58,
+          y: slot.y + slot.h * 0.68,
+          w: slot.w * 0.38,
+          h: slot.h * 0.28,
+        }, {
+          size: 13.5,
+          align: 'center',
+          family: 'header',
+          color: '#ffffff',
+          stroke: '#0c110f',
+          strokeWidth: 2.2,
+        });
+      }
+    }
+    const chainRect = M[g.mode === 'rogue' ? 'endless:#chain' : 'classic:#chain'];
+    const remain = g.combo ? Math.max(0, Math.min(1, g.comboTimer / g.comboWindow())) : 0;
+    if (remain > 0.01) {
+      const innerH = chainRect.h - 8;
+      const innerW = (chainRect.w - 8) * remain;
+      const x = chainRect.x + 4;
+      const y = chainRect.y + 4;
+      roundRect(ctx, map.x(x), map.y(y), map.len(innerW), map.len(innerH), map.len(innerH / 2));
+      ctx.fillStyle = '#40a62c';
+      ctx.fill();
+      roundRect(ctx, map.x(x), map.y(y), map.len(innerW), map.len(innerH * 0.5), map.len(innerH / 2));
+      ctx.fillStyle = '#b0ee64';
+      ctx.fill();
+    }
+    const combo = M[g.mode === 'rogue' ? 'endless:#combo' : 'classic:#combo'];
+    drawStyled(ctx, map, '连击 ×' + (g.combo || 0), {
+      x: combo.x - 10,
+      y: combo.y,
+      w: combo.w + 20,
+      h: combo.h,
+    }, {
+      size: 13,
+      align: 'center',
+      family: 'header',
+      color: '#fffefa',
+      stroke: '#0c110f',
+      strokeWidth: 2.4,
+    });
+  }
+
+  function drawRoundButtons(ctx, map, g, rogue) {
+    const metaPrefix = rogue ? 'endless:' : 'classic:';
+    const sound = M[metaPrefix + '#sound'];
+    const help = M[metaPrefix + '#help'];
+    const pause = M[metaPrefix + '#pause'];
+    drawRound(ctx, map, 'sound', sound, isMuted() ? UI.roundOff : UI.roundAudio);
+    drawRound(ctx, map, 'help', help, UI.roundHelp);
+    drawRound(ctx, map, 'pause', pause, UI.roundPause);
+  }
+
+  function drawEndlessPanels(ctx, map, g) {
+    // 技能条
+    const owned = slots(g.ranks);
+    const skillRects = M['endless:skill_slots'];
+    for (let i = 0; i < skillRects.length; i++) {
+      const sr = skillRects[i];
+      const id = owned[i];
+      if (!id) continue;
+      const card = cards[id];
+      const key = card.gift ? 'crown' : card.life ? 'heart' : card.school;
+      const icon = emblemImage(key);
+      const size = Math.min(sr.w, sr.h) * 0.86;
+      ctx.drawImage(icon, map.x(sr.x + (sr.w - size) / 2), map.y(sr.y + (sr.h - size) / 2), map.len(size), map.len(size));
+    }
+    const fusionCount = Object.keys(g.ranks).filter((id) => cards[id]?.pair).length;
+    const bRect = M['endless:#skills b'];
+    drawStyled(ctx, map, '融合 ×' + fusionCount, bRect, {
+      size: 13.65,
+      align: 'center',
+      family: 'body',
+      color: '#ffd75a',
+      stroke: '#0e2331',
+      strokeWidth: 1.43,
+      shadow: '#0e2331',
+      shadowY: 1.23,
+      maxWidth: bRect.w,
+    });
+    hitDesign('skills', map, M['endless:#skills']);
+    // 生命
+    const vr = M['endless:#vitals'];
+    if (g.life.soul || g.life.critical) {
+      roundRect(ctx, map.x(vr.x), map.y(vr.y), map.len(vr.w), map.len(vr.h), map.len(12));
+      ctx.fillStyle = 'rgba(128,41,70,0.78)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,137,144,0.9)';
+      ctx.lineWidth = map.len(1.8);
+      ctx.stroke();
+    } else if (g.life.hurt) {
+      roundRect(ctx, map.x(vr.x), map.y(vr.y), map.len(vr.w), map.len(vr.h), map.len(12));
+      ctx.fillStyle = 'rgba(165,30,50,0.72)';
+      ctx.fill();
+    }
+    const div = M['endless:#vitals div'];
+    const cell = 27.3;
+    const maxHp = g.life.max;
+    const total = maxHp * cell;
+    const startX = div.x + (div.w - total) / 2;
+    for (let i = 0; i < maxHp; i++) {
+      const img = i < g.life.hp ? ICON.heart : ICON.heartSpent;
+      ctx.drawImage(img, map.x(startX + i * cell), map.y(div.y + div.h / 2 - cell / 2), map.len(cell), map.len(cell));
+    }
+    const vs = M['endless:#vitals span'];
+    drawStyled(ctx, map, vitalStatus(g), { x: vr.x + 4, y: vs.y, w: vr.w - 8, h: vs.h }, {
+      size: 9.83,
+      align: 'center',
+      family: 'body',
+      color: '#fff5d5',
+      shadow: '#082011',
+      shadowY: 1.5,
+      maxWidth: vr.w - 12,
+    });
+    // 神器
+    const bagButtons = M['endless:bag_buttons'];
+    const bagClip = M['endless:bag_button_clip'];
+    for (let i = 0; i < bagButtons.length; i++) {
+      const id = g.life.bag[i];
+      const br = bagButtons[i];
+      if (!id) continue;
+      const target = {
+        x: br.x - (bagButtons[0].x - bagClip.x),
+        y: br.y - (bagButtons[0].y - bagClip.y),
+        w: bagClip.width,
+        h: bagClip.height,
+      };
+      ctx.drawImage(UI.bagEnabled, map.x(target.x), map.y(target.y), map.len(target.w), map.len(target.h));
+      const icon = emblemImage(id);
+      const isize = 23.2;
+      drawStyled(ctx, map, relics[id][0], { x: br.x + br.w * 0.34, y: br.y, w: br.w * 0.62, h: br.h }, {
+        size: 10.6,
+        align: 'left',
+        family: 'body',
+        weight: 900,
+        color: '#ffe086',
+        maxWidth: br.w * 0.55,
+      });
+      ctx.drawImage(icon, map.x(br.x + br.w * 0.12), map.y(br.y + (br.h - isize) / 2), map.len(isize), map.len(isize));
+      hitDesign('relic' + i, map, br);
+    }
+    // 狂热
+    const rr = M['endless:rage_rect'];
+    const rageClip = M['endless:rage_clip'];
+    const school = schools[g.core] || { color: '#62eaff', fury: '狂热' };
+    const percent = Math.floor(g.frenzy ? (g.frenzy.left / g.frenzy.duration) * 100 : g.energy);
+    const ready = g.energy >= 100 || !!g.frenzy;
+    drawClip(ctx, map, ready ? UI.rageReady : UI.rageBase, rageClip);
+    const rageText = g.frenzy
+      ? school.fury + ' ' + g.frenzy.left.toFixed(1) + 's'
+      : g.energy >= 100
+        ? '释放狂热'
+        : '狂热 ' + percent + '%';
+    const textW = measureDesign(ctx, map, rageText, 13.65, 'body', 900);
+    const iconSize = 34.125;
+    const gap = 5.8;
+    const totalW = iconSize + gap + textW;
+    const rageStart = rr.x + (rr.w - totalW) / 2;
+    const cy = rr.y + rr.h / 2;
+    const r = iconSize / 2;
+    ctx.beginPath();
+    ctx.arc(map.x(rageStart + r), map.y(cy), map.len(r), 0, Math.PI * 2);
+    ctx.fillStyle = '#0b2133';
+    ctx.fill();
+    const arcR = r - 2.3;
+    ctx.beginPath();
+    ctx.arc(map.x(rageStart + r), map.y(cy), map.len(arcR), -Math.PI / 2, -Math.PI / 2 + Math.PI * 2);
+    ctx.strokeStyle = '#091d31';
+    ctx.lineWidth = map.len(3.2);
     ctx.stroke();
-    drawText(ctx, glyph, cx, cy + 1, r * 1.05, color, { align: 'center', weight: 900 });
+    if (percent > 0) {
+      ctx.beginPath();
+      ctx.arc(map.x(rageStart + r), map.y(cy), map.len(arcR), -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (percent / 100));
+      ctx.strokeStyle = school.color;
+      ctx.lineWidth = map.len(3.2);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(map.x(rageStart + r), map.y(cy), map.len(r - 4.2), 0, Math.PI * 2);
+    ctx.fillStyle = '#133452';
+    ctx.fill();
+    const rIcon = emblemImage(g.core);
+    const rIconSize = iconSize * 0.68;
+    ctx.drawImage(rIcon, map.x(rageStart + r - rIconSize / 2), map.y(cy - rIconSize / 2), map.len(rIconSize), map.len(rIconSize));
+    drawStyled(ctx, map, rageText, { x: rageStart + iconSize + gap, y: cy - 9.5, w: textW + 4, h: 19 }, {
+      size: 13.65,
+      align: 'left',
+      family: 'body',
+      color: school.color,
+      stroke: '#0e2331',
+      strokeWidth: 1.43,
+      shadow: '#0e2331',
+      shadowY: 1.23,
+      maxWidth: rr.w - (rageStart - rr.x) - iconSize - gap - 4,
+    });
+    hitDesign('rage', map, rr);
+    // 遭遇 / 提示
+    if (g.noticeT > 0 && g.notice) {
+      const nr = M['endless:#notice'];
+      drawClip(ctx, map, UI.noticeBase, M['endless:notice_clip']);
+      drawStyled(ctx, map, g.notice, { x: nr.x + 6, y: nr.y + 3, w: nr.w - 16, h: nr.h - 6 }, {
+        size: 10.51,
+        align: 'center',
+        family: 'body',
+        color: '#ffdb57',
+        shadow: '#082011',
+        shadowY: 1.2,
+        maxWidth: nr.w - 14,
+      });
+    } else {
+      const er = M['endless:#encounter'];
+      const trial = g.trial;
+      const cls = trial.active
+        ? trial.headZone
+          ? 'inZone'
+          : trial.left <= 0.5
+            ? 'imminent'
+            : 'judgment'
+        : '';
+      const img = cls === 'judgment' ? UI.encounterJudgment : cls === 'inZone' ? UI.encounterInZone : cls === 'imminent' ? UI.encounterImminent : UI.encounterBase;
+      drawClip(ctx, map, img, M['endless:encounter_clip']);
+      const lines = ctrl.encounterLines(g);
+      const color = cls === 'judgment' ? '#a4ffff' : cls === 'inZone' ? '#d4ffca' : cls === 'imminent' ? '#fff0b8' : '#fff5d5';
+      const lineH = 15.79;
+      const top = er.y + (er.h - lineH * 2) / 2;
+      lines.slice(0, 2).forEach((line, i) => {
+        if (!line) return;
+        drawStyled(ctx, map, line, { x: er.x + 4, y: top + i * lineH, w: er.w - 8, h: lineH }, {
+          size: 12.15,
+          align: 'center',
+          family: 'body',
+          color,
+          shadow: '#082011',
+          shadowY: 1.4,
+          maxWidth: er.w - 12,
+        });
+      });
+    }
+    drawSlotsAndChain(ctx, map, g);
+    drawRoundButtons(ctx, map, g, true);
   }
 
   function drawFx(ctx, rect) {
@@ -905,412 +1396,6 @@ export async function createDetail(state, refreshHud, view) {
     ctx.restore();
   }
 
-  function drawEffects(ctx, x, y, w, h, g) {
-    const gap = Math.max(4, w * 0.012);
-    const slotW = (w - gap * 4) / 5;
-    EFFECT_TYPES.forEach(([type, label, seconds], i) => {
-      const sx = x + i * (slotW + gap);
-      const equipped = type === 'magnet' || type === 'axe' ? g.equips.includes(type) : false;
-      const amount = g.effects[type] ?? (equipped ? 1 : 0);
-      let status = '未获得';
-      if (type === 'slow' || type === 'double') {
-        status = amount > 0 ? Math.ceil(amount) + 's' : '未获得';
-      } else if (type === 'axe') {
-        if (equipped) status = g.mode === 'rogue' && g.charges != null ? '剩 ' + g.charges : '已装备';
-      } else if (type === 'magnet') {
-        status = equipped ? '已装备' : '未获得';
-      } else if (type === 'shield') {
-        status = amount > 0 ? (amount > 1 ? '×' + amount : '已装备') : '未获得';
-      }
-      const active = type === 'axe' ? equipped : amount > 0;
-      panel(ctx, sx, y, slotW, h, active ? 'rgba(42, 84, 40, 0.86)' : 'rgba(24, 21, 14, 0.62)', active ? 'rgba(255, 226, 126, 0.82)' : 'rgba(226, 211, 172, 0.24)', 9);
-      drawText(ctx, label, sx + slotW / 2, y + h * 0.36, Math.max(9.5, Math.min(12.5, slotW * 0.22)), active ? '#fff5c8' : '#c4bca4', {
-        align: 'center',
-        weight: 700,
-        maxWidth: slotW - 4,
-      });
-      drawText(ctx, status, sx + slotW / 2, y + h * 0.72, Math.max(8.5, Math.min(10, slotW * 0.18)), active ? '#ffe27a' : '#8d8671', {
-        align: 'center',
-        weight: 600,
-        maxWidth: slotW - 4,
-      });
-    });
-  }
-
-  // ---- 各页面 ----
-  ctrl.scale = 1;
-
-  ctrl.drawHome = function drawHome(ctx, layout) {
-    const { box, width, height } = layout;
-    const s = (ctrl.scale = Math.max(0.78, Math.min(width / 390, height / 844)));
-    const cx = (box.left + box.right) / 2;
-    const innerW = box.right - box.left - 12 * s;
-    let y = box.top + 6 * s;
-
-    // 顶部功能按钮
-    const iconSize = Math.max(46, 44 * s);
-    drawIconButton(ctx, 'sound', box.right - iconSize, y, iconSize, isMuted() ? 'mute' : 'sound');
-    drawIconButton(ctx, 'help', box.right - iconSize * 2 - 8 * s, y, iconSize, 'help');
-
-    y += iconSize + 12 * s;
-    drawText(ctx, '贪吃蛇', cx, y + 26 * s, 46 * s, '#ffd94e', {
-      align: 'center',
-      weight: 900,
-      stroke: '#32160a',
-      strokeWidth: 8 * s,
-    });
-    y += 60 * s;
-    const ribbonW = 148 * s;
-    roundRect(ctx, cx - ribbonW / 2, y, ribbonW, 28 * s, 8 * s);
-    ctx.fillStyle = '#7c4a22';
-    ctx.fill();
-    ctx.strokeStyle = '#f2d082';
-    ctx.lineWidth = 2 * s;
-    ctx.stroke();
-    drawText(ctx, '丛 林 神 庙', cx, y + 14 * s, 17 * s, '#fff3c9', { align: 'center', weight: 700 });
-    y += 42 * s;
-
-    const heroSize = Math.min(innerW * 0.72, (box.bottom - box.top) * 0.28, 220 * s);
-    if (ctrl.heroImage) {
-      ctx.drawImage(ctrl.heroImage, cx - heroSize / 2, y, heroSize, heroSize);
-    } else {
-      panel(ctx, cx - heroSize / 2, y, heroSize, heroSize, 'rgba(255,255,255,0.1)');
-    }
-    y += heroSize + 12 * s;
-
-    const bestClassic = bestOf('classic');
-    const bestRogue = bestOf('rogue');
-    panel(ctx, box.left + 6 * s, y, innerW, 40 * s, 'rgba(12, 24, 14, 0.62)');
-    drawText(ctx, `经典最高 ${formatNumber(bestClassic)}　无尽最高 ${formatNumber(bestRogue)}`, cx, y + 20 * s, 12.5 * s, '#f6e6b8', {
-      align: 'center',
-      weight: 600,
-      maxWidth: innerW - 14 * s,
-    });
-    y += 52 * s;
-
-    const btnW = Math.min(innerW, 300 * s);
-    const btnX = cx - btnW / 2;
-    const btnH = 62 * s;
-    drawButton(ctx, 'home-classic', btnX, y, btnW, btnH, '经典模式', {
-      primary: true,
-      size: 21 * s,
-      sub: '街机规则 · 穿墙 · 挑战最高分',
-      radius: 15 * s,
-    });
-    y += btnH + 12 * s;
-    drawButton(ctx, 'home-endless', btnX, y, btnW, btnH, '无尽模式', {
-      size: 21 * s,
-      sub: '四系流派 · 强化融合 · 神庙审判',
-      radius: 15 * s,
-    });
-    y += btnH + 12 * s;
-    const smallH = 48 * s;
-    const gap = 10 * s;
-    const halfW = (btnW - gap) / 2;
-    drawButton(ctx, 'home-rank', btnX, y, halfW, smallH, '排行榜', { size: 15 * s, radius: 12 * s });
-    drawButton(ctx, 'home-help', btnX + halfW + gap, y, halfW, smallH, '玩法说明', { size: 15 * s, radius: 12 * s });
-
-    const bottomY = Math.min(y + smallH + 10 * s, box.bottom - 16 * s);
-    drawText(ctx, state.feedTaps ? `已喂食 ${state.feedTaps} 口` : '滑动棋盘转向 · 拾取道具 · 挑战最高分', cx, bottomY, 11.5 * s, 'rgba(245, 238, 206, 0.8)', {
-      align: 'center',
-      maxWidth: innerW,
-    });
-  };
-
-  ctrl.drawCore = function drawCore(ctx, layout) {
-    const { box, width, height } = layout;
-    const s = (ctrl.scale = Math.max(0.78, Math.min(width / 390, height / 844)));
-    const cx = (box.left + box.right) / 2;
-    const innerW = box.right - box.left - 12 * s;
-    const backSize = Math.max(46, 44 * s);
-    drawButton(ctx, 'core-back', box.left + 6 * s, box.top + 6 * s, 86 * s, backSize, '返回', { size: 14 * s, radius: 12 * s });
-    drawText(ctx, '选择初始流派', cx, box.top + 34 * s, 25 * s, '#ffe58a', {
-      align: 'center',
-      weight: 900,
-      stroke: '#2f1a0b',
-      strokeWidth: 5 * s,
-    });
-    drawText(ctx, '首选流派决定狂热技能，升级后可以融合其他流派', cx, box.top + 62 * s, 11.5 * s, '#e7dab7', {
-      align: 'center',
-      maxWidth: innerW,
-    });
-    const startY = box.top + 82 * s;
-    const gap = 8 * s;
-    const cardH = Math.max(88 * s, (box.bottom - startY - gap * 3 - 8 * s) / 4);
-    starters.forEach((c, i) => {
-      const y = startY + i * (cardH + gap);
-      const color = schools[c.id].color;
-      const pressed = ctrl.pressed?.id === 'core:' + c.id;
-      roundRect(ctx, box.left + 8 * s, y, innerW, cardH, 14 * s);
-      ctx.fillStyle = pressed ? 'rgba(56, 48, 26, 0.95)' : 'rgba(15, 29, 19, 0.82)';
-      ctx.fill();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2.2 * s;
-      ctx.stroke();
-      const mr = Math.min(26 * s, cardH * 0.28);
-      medal(ctx, box.left + 8 * s + 34 * s, y + cardH * 0.46, mr, color, SCHOOL_CHAR[c.id]);
-      const tx = box.left + 8 * s + 72 * s;
-      drawText(ctx, `${schools[c.id].name}系 · ${c.name}`, tx, y + 20 * s, 16 * s, color, {
-        weight: 800,
-        maxWidth: innerW - 86 * s,
-      });
-      ctx.font = fontOf(11.5 * s, 500);
-      const lines = wrapText(ctx, c.desc, innerW - 80 * s).slice(0, 2);
-      lines.forEach((line, li) => drawText(ctx, line, tx, y + 40 * s + li * 15 * s, 11.5 * s, '#f0e8cc', { weight: 500, maxWidth: innerW - 80 * s }));
-      const footer = `狂热：${schools[c.id].fury} · ${c.upgrade}`;
-      drawText(ctx, footer, tx, y + cardH - 14 * s, 10 * s, 'rgba(255, 242, 200, 0.72)', {
-        weight: 500,
-        maxWidth: innerW - 86 * s,
-      });
-      hit('core:' + c.id, box.left + 8 * s, y, innerW, cardH);
-    });
-  };
-
-  ctrl.drawPlaying = function drawPlaying(ctx, layout) {
-    const g = ctrl.game;
-    if (!g) return;
-    const { box, width, height } = layout;
-    const s = (ctrl.scale = Math.max(0.78, Math.min(width / 390, height / 844)));
-    const rogue = g.mode === 'rogue';
-    const pad = 5 * s;
-    const innerW = box.right - box.left - pad * 2;
-    const topH = 48 * s;
-    const statsH = rogue ? 46 * s : 52 * s;
-    const skillsH = rogue ? 46 * s : 0;
-    const bottomH = rogue ? 156 * s : 68 * s;
-    const gap = 6 * s;
-    const gapCount = rogue ? 4 : 3;
-    const totalFixed = topH + statsH + skillsH + bottomH + gap * gapCount;
-    const avail = box.bottom - box.top - totalFixed - 4 * s;
-    const boardSize = Math.max(120 * s, Math.min(innerW, avail));
-    const totalH = totalFixed + boardSize;
-    let y = box.top + Math.max(0, (box.bottom - box.top - totalH) / 2);
-
-    // 顶部栏：场景名、时间与功能按钮
-    panel(ctx, box.left + pad, y, innerW, topH, 'rgba(9, 23, 14, 0.66)', 'rgba(246, 224, 160, 0.25)', 12 * s);
-    const title = rogue ? '无尽神庙' : '丛林神庙';
-    drawText(ctx, title, box.left + pad + 12 * s, y + topH / 2, 16 * s, '#ffdf7e', { weight: 900 });
-    if (rogue) {
-      drawText(ctx, '时间 ' + clockText(g.elapsed), box.left + pad + 92 * s, y + topH / 2, 12 * s, '#f1e5c2', { weight: 600 });
-    } else {
-      drawText(ctx, '滑动棋盘转向', box.left + pad + 86 * s, y + topH / 2, 10.5 * s, 'rgba(241, 229, 194, 0.72)', { weight: 500 });
-    }
-    const iconSize = Math.max(42, Math.min(topH - 4 * s, 44 * s));
-    const iconY = y + (topH - iconSize) / 2;
-    const iconGap = 5 * s;
-    drawIconButton(ctx, 'help', box.right - pad - iconSize, iconY, iconSize, 'help');
-    drawIconButton(ctx, 'pause', box.right - pad - iconSize * 2 - iconGap, iconY, iconSize, 'pause');
-    drawIconButton(ctx, 'sound', box.right - pad - iconSize * 3 - iconGap * 2, iconY, iconSize, isMuted() ? 'mute' : 'sound');
-    y += topH + gap;
-
-    // 数据栏
-    panel(ctx, box.left + pad, y, innerW, statsH, 'rgba(9, 23, 14, 0.66)', 'rgba(246, 224, 160, 0.25)', 12 * s);
-    if (rogue) {
-      const scoreX = box.left + pad + 12 * s;
-      drawText(ctx, formatNumber(g.score), scoreX, y + statsH * 0.38, 23 * s, '#ffe27a', { weight: 900 });
-      const scoreW = ctx.measureText(formatNumber(g.score)).width;
-      drawText(ctx, '分', scoreX + scoreW + 4 * s, y + statsH * 0.44, 10 * s, '#e8d9ae', { weight: 600 });
-      const lvX = scoreX + scoreW + 22 * s;
-      drawText(ctx, 'Lv.' + String(g.level).padStart(2, '0'), lvX, y + statsH * 0.38, 13 * s, '#b7f08b', { weight: 800 });
-      const progress = Math.min(g.need, Math.floor(g.xp));
-      const barX = lvX + 44 * s;
-      const barW = Math.max(44 * s, innerW - (barX - (box.left + pad)) - 92 * s);
-      const barY = y + statsH * 0.38 - 5 * s;
-      roundRect(ctx, barX, barY, barW, 10 * s, 5 * s);
-      ctx.fillStyle = 'rgba(255,255,255,0.16)';
-      ctx.fill();
-      roundRect(ctx, barX, barY, Math.max(4, barW * (progress / g.need)), 10 * s, 5 * s);
-      ctx.fillStyle = '#8ee05b';
-      ctx.fill();
-      drawText(ctx, progress + '/' + g.need, barX + barW / 2, y + statsH * 0.72, 9.5 * s, '#e9deb9', { align: 'center', weight: 600 });
-      const maxHearts = g.life.max;
-      const heartR = 7 * s;
-      const heartsRight = box.right - pad - 12 * s;
-      for (let i = 0; i < maxHearts; i++) {
-        const hx = heartsRight - (maxHearts - 1 - i) * (heartR * 2.5);
-        drawHeart(ctx, hx, y + statsH * 0.38, heartR, '#ff4758', i < g.life.hp);
-      }
-      const l = g.life;
-      const status = l.soul
-        ? '蛇魂 ' + l.goal + '杀/' + l.soul.toFixed(1) + 's'
-        : l.frozen
-          ? '冻结 ' + Math.ceil(l.frozen) + 's'
-          : l.ghost
-            ? '幽灵 ' + Math.ceil(l.ghost) + 's'
-            : g.selfInvuln || g.frenzy
-              ? '无敌 ' + Math.ceil(Math.max(g.selfInvuln, g.frenzy?.left || 0)) + 's'
-              : l.insurance
-                ? '免死就绪'
-                : l.lucky
-                  ? '幸运 ×' + l.lucky
-                  : l.recoveryLeft && l.hp < l.max
-                    ? '回血 ' + Math.ceil(l.recoveryLeft) + 's'
-                    : '生命 ' + l.hp + '/' + l.max;
-      drawText(ctx, status, heartsRight, y + statsH * 0.72, 8.8 * s, '#f1e6c4', { align: 'right', weight: 600, maxWidth: 110 * s });
-    } else {
-      const scoreX = box.left + pad + 12 * s;
-      drawText(ctx, formatNumber(g.score), scoreX, y + statsH * 0.36, 26 * s, '#ffe27a', { weight: 900 });
-      const scoreW = ctx.measureText(formatNumber(g.score)).width;
-      drawText(ctx, '分', scoreX + scoreW + 4 * s, y + statsH * 0.45, 11 * s, '#e8d9ae', { weight: 600 });
-      const lvX = scoreX + scoreW + 22 * s;
-      drawText(ctx, 'Lv.' + String(g.level).padStart(2, '0'), lvX, y + statsH * 0.36, 14 * s, '#b7f08b', { weight: 800 });
-      drawText(ctx, '最高 ' + formatNumber(g.best), box.right - pad - 12 * s, y + statsH * 0.36, 11.5 * s, '#f1e5c2', { align: 'right', weight: 600 });
-      const progress = g.eaten % SPEEDUP_EVERY;
-      const barX = box.left + pad + 12 * s;
-      const barW = innerW * 0.48;
-      const barY = y + statsH * 0.72;
-      roundRect(ctx, barX, barY - 4 * s, barW, 8 * s, 4 * s);
-      ctx.fillStyle = 'rgba(255,255,255,0.16)';
-      ctx.fill();
-      roundRect(ctx, barX, barY - 4 * s, Math.max(3, barW * (progress / SPEEDUP_EVERY)), 8 * s, 4 * s);
-      ctx.fillStyle = '#ffca4c';
-      ctx.fill();
-      drawText(ctx, progress + '/' + SPEEDUP_EVERY, barX + barW + 6 * s, barY, 9.5 * s, '#e8d9ae', { weight: 600 });
-      if (g.combo > 1) {
-        drawText(ctx, '连击 ×' + g.combo, box.right - pad - 12 * s, y + statsH * 0.72, 12 * s, '#ffb84a', { align: 'right', weight: 800 });
-      }
-    }
-    y += statsH + gap;
-
-    if (rogue) {
-      panel(ctx, box.left + pad, y, innerW, skillsH, 'rgba(9, 23, 14, 0.62)', 'rgba(246, 224, 160, 0.22)', 11 * s);
-      const owned = slots(g.ranks);
-      const fusionCount = Object.keys(g.ranks).filter((id) => cards[id].pair).length;
-      const labelW = 34 * s;
-      const fusionW = 42 * s;
-      const slotW = (innerW - labelW - fusionW - 12 * s - 5 * 4 * s) / 6;
-      drawText(ctx, '技能', box.left + pad + 8 * s, y + skillsH / 2, 10.5 * s, '#f2dfa8', { weight: 800 });
-      for (let i = 0; i < 6; i++) {
-        const id = owned[i];
-        const sx = box.left + pad + labelW + 4 * s + i * (slotW + 4 * s);
-        const sy = y + 7 * s;
-        const sh = skillsH - 14 * s;
-        roundRect(ctx, sx, sy, slotW, sh, 7 * s);
-        ctx.fillStyle = id ? 'rgba(38, 58, 28, 0.86)' : 'rgba(240, 232, 200, 0.1)';
-        ctx.fill();
-        ctx.strokeStyle = id ? cardColor(cards[id]) : 'rgba(240, 228, 190, 0.28)';
-        ctx.lineWidth = 1.4 * s;
-        ctx.stroke();
-        if (id) {
-          const c = cards[id];
-          const name = c.name.slice(0, 4);
-          drawText(ctx, name, sx + slotW / 2, sy + sh * 0.38, Math.min(10, slotW * 0.2), cardColor(c), {
-            align: 'center',
-            weight: 700,
-            maxWidth: slotW - 3,
-          });
-          drawText(ctx, 'Lv' + g.ranks[id], sx + slotW / 2, sy + sh * 0.76, Math.min(8.5, slotW * 0.17), '#f4e7bf', {
-            align: 'center',
-            weight: 600,
-          });
-        } else {
-          drawText(ctx, '＋', sx + slotW / 2, sy + sh / 2, 13 * s, 'rgba(240, 228, 190, 0.5)', { align: 'center', weight: 600 });
-        }
-      }
-      drawText(ctx, '融合×' + fusionCount, box.right - pad - 6 * s, y + skillsH / 2, 9.5 * s, '#f4df9d', { align: 'right', weight: 700 });
-      hit('skills', box.left + pad, y, innerW, skillsH);
-      // 技能条右下角的辅助提示不单独占用触摸热区。
-      y += skillsH + gap;
-    }
-
-    // 棋盘区域
-    const boardX = (box.left + box.right) / 2 - boardSize / 2;
-    ctrl.boardRect = { x: boardX, y, w: boardSize, h: boardSize };
-    const inset = boardSize / (COLS + 2);
-    ctrl.innerRect = {
-      x: boardX + inset,
-      y: y + inset,
-      w: boardSize - inset * 2,
-      h: boardSize - inset * 2,
-    };
-    y += boardSize + gap;
-
-    if (rogue) {
-      const rowGap = 6 * s;
-      const row1H = 48 * s;
-      const row2H = 44 * s;
-      const row3H = 52 * s;
-
-      // 遭遇/审判提示 + 狂热按钮
-      const encW = innerW * 0.62;
-      panel(ctx, box.left + pad, y, encW, row1H, 'rgba(9, 23, 14, 0.72)', 'rgba(246, 224, 160, 0.28)', 10 * s);
-      const lines = ctrl.encounterLines(g);
-      drawText(ctx, lines[0], box.left + pad + 9 * s, y + row1H * 0.34, Math.min(11.5, row1H * 0.25), '#ffe8a4', {
-        weight: 800,
-        maxWidth: encW - 16 * s,
-      });
-      drawText(ctx, lines[1], box.left + pad + 9 * s, y + row1H * 0.72, Math.min(10, row1H * 0.21), '#ede2bd', {
-        weight: 500,
-        maxWidth: encW - 16 * s,
-      });
-      const rageX = box.left + pad + encW + 6 * s;
-      const rageW = innerW - encW - 6 * s;
-      const school = schools[g.core] || { color: '#8ee05b', fury: '狂热' };
-      const percent = Math.floor(g.frenzy ? (g.frenzy.left / g.frenzy.duration) * 100 : g.energy);
-      const pressed = ctrl.pressed?.id === 'rage';
-      roundRect(ctx, rageX, y, rageW, row1H, 10 * s);
-      ctx.fillStyle = pressed ? 'rgba(52, 40, 22, 0.96)' : 'rgba(38, 35, 22, 0.92)';
-      ctx.fill();
-      ctx.strokeStyle = g.energy >= 100 || g.frenzy ? school.color : 'rgba(255, 224, 160, 0.46)';
-      ctx.lineWidth = 2 * s;
-      ctx.stroke();
-      const barW = rageW - 16 * s;
-      roundRect(ctx, rageX + 8 * s, y + row1H - 11 * s, barW, 5 * s, 2.5 * s);
-      ctx.fillStyle = 'rgba(255,255,255,0.16)';
-      ctx.fill();
-      roundRect(ctx, rageX + 8 * s, y + row1H - 11 * s, Math.max(2, barW * (percent / 100)), 5 * s, 2.5 * s);
-      ctx.fillStyle = school.color;
-      ctx.fill();
-      drawText(
-        ctx,
-        g.frenzy ? school.fury + ' ' + g.frenzy.left.toFixed(1) + 's' : g.energy >= 100 ? '释放狂热' : '狂热 ' + percent + '%',
-        rageX + rageW / 2,
-        y + row1H * 0.42,
-        Math.min(11.5, rageW * 0.18),
-        '#fff4ce',
-        { align: 'center', weight: 800, maxWidth: rageW - 10 * s },
-      );
-      hit('rage', rageX, y, rageW, row1H);
-      y += row1H + rowGap;
-
-      // 神器槽 Q / E
-      const slotGap = 6 * s;
-      const slotW = (innerW - slotGap) / 2;
-      for (let i = 0; i < 2; i++) {
-        const id = g.life.bag[i];
-        const sx = box.left + pad + i * (slotW + slotGap);
-        const pressedSlot = ctrl.pressed?.id === 'relic' + i;
-        panel(ctx, sx, y, slotW, row2H, pressedSlot ? 'rgba(70, 56, 28, 0.92)' : 'rgba(9, 23, 14, 0.72)', id ? '#ffd66a' : 'rgba(246, 224, 160, 0.22)', 10 * s);
-        drawText(ctx, i ? 'E' : 'Q', sx + 14 * s, y + row2H / 2, 11 * s, '#ffd66a', { weight: 800 });
-        drawText(ctx, id ? relics[id][0] : '神器', sx + 32 * s, y + row2H / 2, Math.min(11.5, row2H * 0.3), id ? '#fff0c2' : '#8d8671', {
-          weight: 700,
-          maxWidth: slotW - 40 * s,
-        });
-        if (id) hit('relic' + i, sx, y, slotW, row2H);
-      }
-      y += row2H + rowGap;
-
-      drawEffects(ctx, box.left + pad, y, innerW, row3H, g);
-    } else {
-      drawEffects(ctx, box.left + pad, y, innerW, bottomH, g);
-    }
-
-    // 无尽模式其余特效与提示
-    drawFx(ctx, ctrl.innerRect);
-    if (g.noticeT > 0 && g.notice) {
-      const bw = Math.min(innerW - 18 * s, 280 * s);
-      const bx = (box.left + box.right) / 2 - bw / 2;
-      const by = ctrl.boardRect.y + 12 * s;
-      ctx.font = fontOf(11.5 * s, 600);
-      const noticeLines = wrapText(ctx, g.notice, bw - 18 * s).slice(0, 2);
-      const bh = 12 * s + noticeLines.length * 16 * s;
-      panel(ctx, bx, by, bw, bh, 'rgba(10, 18, 8, 0.84)', 'rgba(255, 221, 128, 0.65)', 10 * s);
-      noticeLines.forEach((line, i) => {
-        drawText(ctx, line, bx + bw / 2, by + 14 * s + i * 16 * s, 11.5 * s, '#fff1bd', { align: 'center', weight: 600, maxWidth: bw - 16 * s });
-      });
-    }
-  };
-
   ctrl.encounterLines = function encounterLines(g) {
     const trial = g.trial;
     if (trial.active) {
@@ -1348,256 +1433,463 @@ export async function createDetail(state, refreshHud, view) {
     return ['下一事件 · ' + Math.ceil(d.next) + 's', '生存、吃果、碎石和击败敌蛇积累经验'];
   };
 
-  function darkScreen(ctx, width, height) {
-    ctx.fillStyle = 'rgba(6, 14, 9, 0.82)';
-    ctx.fillRect(0, 0, width, height);
-  }
+  // ---- 各页面 ----
+  ctrl.scale = 1;
+
+  ctrl.drawHome = function drawHome(ctx, layout) {
+    const map = designMap(layout);
+    ctrl.scale = map.k;
+    drawMotes(ctx, map, ctrl.time || 0);
+    drawFull(ctx, map, UI.home);
+    const sound = M['#sound'];
+    const help = M['#help'];
+    drawRound(ctx, map, 'sound', sound, isMuted() ? UI.roundOff : UI.roundAudio);
+    drawRound(ctx, map, 'help', help, UI.roundHelp);
+    const buttons = [
+      ['home-classic', M['#play']],
+      ['home-endless', M['#endless']],
+      ['home-rank', M['#rank']],
+    ];
+    for (const [id, r] of buttons) {
+      if (ctrl.pressed?.id === id) pressTint(ctx, map, r);
+      hitDesign(id, map, r);
+    }
+  };
+
+  ctrl.drawCore = function drawCore(ctx, layout) {
+    const map = designMap(layout);
+    ctrl.scale = map.k;
+    drawOverlay(ctx, layout, 0.68);
+    drawClip(ctx, map, UI.core, M.core_clip);
+    for (const choice of M.core_choices) {
+      if (ctrl.pressed?.id === 'core:' + choice.id) pressTint(ctx, map, choice);
+      hitDesign('core:' + choice.id, map, choice);
+    }
+    const close = M.core_close;
+    if (ctrl.pressed?.id === 'core-back') pressTint(ctx, map, close);
+    hitDesign('core-back', map, close);
+  };
+
+  ctrl.drawPlaying = function drawPlaying(ctx, layout) {
+    const g = ctrl.game;
+    if (!g) return;
+    const map = designMap(layout);
+    ctrl.scale = map.k;
+    const rogue = g.mode === 'rogue';
+    const hudImage = rogue ? UI.endlessHud : UI.classicHud;
+    drawFull(ctx, map, hudImage);
+    ctrl.boardRect = map.rect(M[rogue ? 'endless:#board .masonry' : 'classic:#board .masonry']);
+    ctrl.innerRect = map.rect(M[rogue ? 'endless:#board' : 'classic:#board']);
+    drawHeaderHud(ctx, map, g, rogue);
+    if (rogue) drawEndlessPanels(ctx, map, g);
+    else {
+      drawSlotsAndChain(ctx, map, g);
+      drawRoundButtons(ctx, map, g, false);
+    }
+    drawFx(ctx, ctrl.innerRect);
+  };
 
   ctrl.drawPaused = function drawPaused(ctx, layout) {
-    const { box, width, height } = layout;
-    const s = (ctrl.scale = Math.max(0.78, Math.min(width / 390, height / 844)));
-    darkScreen(ctx, width, height);
-    const cx = (box.left + box.right) / 2;
+    const map = designMap(layout);
+    ctrl.scale = map.k;
+    drawOverlay(ctx, layout, 0.68);
+    const panel = drawDialogPanel(ctx, map, 'short');
     const title = ctrl.game?.life ? '游戏暂停 · ' + clockText(ctrl.game.elapsed) : '游戏暂停';
-    drawText(ctx, title, cx, box.top + 54 * s, 26 * s, '#ffe58a', { align: 'center', weight: 900, stroke: '#2f1a0b', strokeWidth: 5 * s });
-    drawText(ctx, ctrl.game?.mode === 'rogue' ? '无尽神庙' : '丛林神庙', cx, box.top + 88 * s, 13 * s, '#e4d7b5', { align: 'center', weight: 600 });
-    const btnW = Math.min(box.right - box.left - 32 * s, 260 * s);
-    const btnX = cx - btnW / 2;
-    const btnH = 54 * s;
-    const gap = 12 * s;
-    let y = box.top + Math.max(140 * s, (box.bottom - box.top) * 0.34);
-    drawButton(ctx, 'paused-resume', btnX, y, btnW, btnH, '继续游戏', { primary: true, size: 19 * s });
-    y += btnH + gap;
-    drawButton(ctx, 'paused-restart', btnX, y, btnW, btnH, '重新开始', { size: 17 * s });
-    y += btnH + gap;
-    drawButton(ctx, 'paused-home', btnX, y, btnW, btnH, '返回首页', { size: 17 * s });
+    drawDialogTitle(ctx, map, panel, title, { size: 28 });
+    const bw = 240;
+    const bh = 52;
+    const bx = panel.x + (panel.w - bw) / 2;
+    let by = panel.y + 120;
+    drawButtonSkin(ctx, map, 'paused-resume', { x: bx, y: by, w: bw, h: bh }, '继续游戏', { variant: 'green', size: 21 });
+    by += bh + 14;
+    drawButtonSkin(ctx, map, 'paused-restart', { x: bx, y: by, w: bw, h: bh }, '重新开始', { size: 20 });
+    by += bh + 14;
+    drawButtonSkin(ctx, map, 'paused-home', { x: bx, y: by, w: bw, h: bh }, '返回首页', { size: 20 });
   };
 
   ctrl.drawDraftPause = function drawDraftPause(ctx, layout) {
-    const { box, width, height } = layout;
-    const s = (ctrl.scale = Math.max(0.78, Math.min(width / 390, height / 844)));
-    darkScreen(ctx, width, height);
-    const cx = (box.left + box.right) / 2;
-    drawText(ctx, '游戏暂停 · ' + clockText(ctrl.game?.elapsed || 0), cx, box.top + 54 * s, 23 * s, '#ffe58a', { align: 'center', weight: 900, stroke: '#2f1a0b', strokeWidth: 5 * s });
-    const btnW = Math.min(box.right - box.left - 32 * s, 260 * s);
-    const btnX = cx - btnW / 2;
-    const btnH = 54 * s;
-    let y = box.top + Math.max(140 * s, (box.bottom - box.top) * 0.36);
-    drawButton(ctx, 'draftPause-resume', btnX, y, btnW, btnH, '继续选卡', { primary: true, size: 19 * s });
-    y += btnH + 12 * s;
-    drawButton(ctx, 'draftPause-home', btnX, y, btnW, btnH, '返回首页', { size: 17 * s });
+    const map = designMap(layout);
+    ctrl.scale = map.k;
+    drawOverlay(ctx, layout, 0.68);
+    const panel = drawDialogPanel(ctx, map, 'short');
+    drawDialogTitle(ctx, map, panel, '游戏暂停 · ' + clockText(ctrl.game?.elapsed || 0), { size: 26 });
+    const bw = 240;
+    const bh = 52;
+    const bx = panel.x + (panel.w - bw) / 2;
+    let by = panel.y + 145;
+    drawButtonSkin(ctx, map, 'draftPause-resume', { x: bx, y: by, w: bw, h: bh }, '继续选卡', { variant: 'green', size: 21 });
+    by += bh + 14;
+    drawButtonSkin(ctx, map, 'draftPause-home', { x: bx, y: by, w: bw, h: bh }, '返回首页', { size: 20 });
   };
 
   ctrl.drawDraft = function drawDraft(ctx, layout) {
     const g = ctrl.game;
     if (!g) return;
-    const { box, width, height } = layout;
-    const s = (ctrl.scale = Math.max(0.78, Math.min(width / 390, height / 844)));
-    darkScreen(ctx, width, height);
-    const cx = (box.left + box.right) / 2;
-    const pad = 8 * s;
-    const innerW = box.right - box.left - pad * 2;
-    let y = box.top + 4 * s;
+    const map = designMap(layout);
+    ctrl.scale = map.k;
+    drawOverlay(ctx, layout, 0.68);
+    drawClip(ctx, map, UI.draftShell, M.draft_shell_clip);
+    const panel = M.draft_shell;
     const title = g.gift ? '蛇神的祝福' : '选择强化';
-    drawText(ctx, title, box.left + pad, y + 20 * s, 25 * s, '#ffe58a', { weight: 900, stroke: '#2f1a0b', strokeWidth: 5 * s });
-    const pauseSize = Math.max(46, 44 * s);
-    drawIconButton(ctx, 'draft-pause', box.right - pad - pauseSize, y, pauseSize, 'pause');
-    drawText(
-      ctx,
-      g.gift ? '任选一项，本局永久生效' : `Lv.${g.level}　技能槽 ${slots(g.ranks).length}/6　融合不占槽位`,
-      box.left + pad,
-      y + 47 * s,
-      11.5 * s,
-      '#e8dcb9',
-      { weight: 500, maxWidth: innerW - pauseSize - 6 * s },
-    );
-    y += 62 * s;
-
-    const dice = g.life.bag.indexOf('dice');
-    const reroll = dice >= 0 && !g.gift;
-    const bottomH = reroll ? 46 * s + 8 * s : 0;
-    const gap = 8 * s;
+    drawDialogTitle(ctx, map, panel, title, { top: 19, size: 26 });
+    const hintText = g.gift
+      ? '任选一项，本局永久生效'
+      : 'Lv.' + g.level + '　技能槽 ' + slots(g.ranks).length + '/6　融合不占槽位';
+    drawStyled(ctx, map, hintText, { x: panel.x + 20, y: panel.y + 55, w: panel.w - 40, h: 20 }, {
+      size: 13,
+      align: 'center',
+      family: 'body',
+      weight: 800,
+      color: '#c9f3fc',
+      maxWidth: panel.w - 80,
+    });
     const entries = (g.options || []).slice(0, 3);
-    const avail = box.bottom - y - bottomH - 4 * s;
-    const cardH = Math.max(96 * s, (avail - gap * Math.max(0, entries.length - 1)) / Math.max(1, entries.length));
+    const cardClip = M.draft_card_clip;
+    const cardBase = M.draft_card_rect;
+    const offX = cardClip.x - cardBase.x;
+    const offY = cardClip.y - cardBase.y;
     entries.forEach((card, i) => {
-      const cy = y + i * (cardH + gap);
-      const color = cardColor(card);
-      const pressed = ctrl.pressed?.id === 'card:' + card.id;
-      roundRect(ctx, box.left + pad, cy, innerW, cardH, 14 * s);
-      ctx.fillStyle = pressed ? 'rgba(60, 48, 24, 0.96)' : 'rgba(15, 29, 19, 0.88)';
-      ctx.fill();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2.2 * s;
-      ctx.stroke();
-      const mr = Math.min(25 * s, cardH * 0.23);
-      medal(ctx, box.left + pad + 30 * s, cy + cardH * 0.34, mr, color, cardBadge(card));
-      const tx = box.left + pad + 64 * s;
-      const n = g.ranks[card.id] || 0;
+      const cr = M.draft_cards[i];
+      if (!cr) return;
+      const tint = tintName(card);
+      const img = UI['card' + tint.charAt(0).toUpperCase() + tint.slice(1)];
+      const clip = { x: cr.x + offX, y: cr.y + offY, width: cardClip.width, height: cardClip.height };
+      if (img) drawClip(ctx, map, img, clip);
+      if (ctrl.pressed?.id === 'card:' + card.id) pressTint(ctx, map, cr);
+      const ox = cr.x;
+      const oy = cr.y;
+      const medalRect = { x: ox + 12.09, y: oy + 67.91, w: 54.19, h: 54.19 };
+      const medalClip = { x: ox + 2.09, y: oy + 57.91, w: 74.19, h: 74.19 };
+      const medalImg = UI['medal' + tint.charAt(0).toUpperCase() + tint.slice(1)];
+      if (medalImg) {
+        ctx.drawImage(medalImg, map.x(medalClip.x), map.y(medalClip.y), map.len(medalClip.w), map.len(medalClip.h));
+      }
+      const mainKey = card.gift ? 'crown' : card.life ? 'heart' : card.school;
+      const mainIcon = emblemImage(mainKey);
+      const iconSize = 43;
+      ctx.drawImage(mainIcon, map.x(medalRect.x + (medalRect.w - iconSize) / 2), map.y(medalRect.y + (medalRect.h - iconSize) / 2), map.len(iconSize), map.len(iconSize));
+      if (card.pair) {
+        const second = emblemImage(card.pair[1]);
+        const s2 = 34;
+        ctx.drawImage(second, map.x(medalRect.x + medalRect.w * 0.63), map.y(medalRect.y + medalRect.h * 0.63), map.len(s2), map.len(s2));
+      }
+      const colX = ox + 78.2;
+      const colW = 222.06;
       const sub = card.pair
         ? card.pair.map((id) => schools[id].name).join(' × ')
-        : card.gift
-          ? '祝福'
-          : card.life
-            ? '生存'
-            : (schools[card.school]?.name || '通用') + ' · ' + ['普通', '稀有', '史诗', '传说'][card.tier];
-      drawText(ctx, sub, tx, cy + 17 * s, 10 * s, color, { weight: 700, maxWidth: innerW - 78 * s });
-      drawText(ctx, card.name, tx, cy + 37 * s, 17 * s, '#fff4cf', { weight: 800, maxWidth: innerW - 78 * s });
-      ctx.font = fontOf(11.5 * s, 500);
-      const descLines = wrapText(ctx, describe(card, g.ranks), innerW - 78 * s).slice(0, 2);
-      descLines.forEach((line, li) => {
-        drawText(ctx, line, tx, cy + 58 * s + li * 15 * s, 11.5 * s, '#efe6c9', { weight: 500, maxWidth: innerW - 78 * s });
+        : (card.gift ? '祝福' : card.life ? '生存' : schools[card.school]?.name || '通用') + ' · ' + ['普通', '稀有', '史诗', '传说'][card.tier];
+      const tcolor = tintColor(card);
+      drawStyled(ctx, map, sub, { x: colX, y: oy + 21.33, w: colW, h: 16 }, {
+        size: 11.7,
+        align: 'center',
+        family: 'body',
+        color: tcolor,
+        maxWidth: colW,
       });
+      drawStyled(ctx, map, card.name, { x: colX, y: oy + 52, w: colW, h: 22.14 }, {
+        size: 18.46,
+        align: 'center',
+        family: 'body',
+        color: '#fff4cd',
+        stroke: '#14152b',
+        strokeWidth: 2.77,
+        shadow: '#0e2331',
+        shadowY: 1.2,
+        maxWidth: colW,
+      });
+      ctx.save();
+      let descSize = 13;
+      ctx.font = bodyFont(descSize * map.k, 650);
+      let lines = wrapText(ctx, describe(card, g.ranks), colW * map.k);
+      if (lines.length > 2) {
+        descSize = 11.4;
+        ctx.font = bodyFont(descSize * map.k, 650);
+        lines = wrapText(ctx, describe(card, g.ranks), colW * map.k);
+      }
+      if (lines.length > 3) lines = lines.slice(0, 3);
+      ctx.restore();
+      const lineH = descSize === 13 ? 19.5 : 16.2;
+      const descTop = oy + 88.81 + 9.75;
+      lines.forEach((line, li) => {
+        drawStyled(ctx, map, line, { x: colX, y: descTop + li * lineH - lineH / 2, w: colW, h: lineH }, {
+          size: descSize,
+          align: 'center',
+          family: 'body',
+          weight: 650,
+          color: '#ffffff',
+          maxWidth: colW,
+        });
+      });
+      const n = g.ranks[card.id] || 0;
+      const partner = card.id && g.core ? fusions.find((f) => f.pair.includes(card.id) && f.pair.includes(g.core)) : null;
       const extra = card.gift
         ? '传说祝福 · 不占槽位'
         : card.pair
           ? '融合 · 不占槽位'
           : n
             ? '升级至 Lv.' + (n + 1)
-            : '新技能';
-      drawText(ctx, extra, box.left + pad + 18 * s, cy + cardH - 15 * s, 10.5 * s, '#ffe493', { weight: 700, maxWidth: innerW - 34 * s });
-      hit('card:' + card.id, box.left + pad, cy, innerW, cardH);
+            : partner
+              ? '可融合 · ' + partner.name
+              : '新技能';
+      roundRect(ctx, map.x(colX), map.y(oy + 142.5), map.len(colW), map.len(26.16), map.len(13));
+      ctx.fillStyle = 'rgba(8,19,31,0.61)';
+      ctx.fill();
+      drawStyled(ctx, map, extra, { x: colX, y: oy + 142.5, w: colW, h: 26.16 }, {
+        size: 11.05,
+        align: 'center',
+        family: 'body',
+        color: tcolor,
+        maxWidth: colW - 8,
+      });
+      hitDesign('card:' + card.id, map, cr);
     });
+    drawDialogClose(ctx, map, panel, 'draft-pause');
+    const dice = g.life.bag.indexOf('dice');
+    const reroll = dice >= 0 && !g.gift;
     if (reroll) {
-      const by = box.bottom - 46 * s - 4 * s;
-      drawButton(ctx, 'draft-reroll', box.left + pad, by, innerW, 44 * s, '命运骰子 · 重抽一次', { size: 14 * s, radius: 11 * s });
+      drawButtonSkin(ctx, map, 'draft-reroll', { x: panel.x + 12, y: panel.y + 12, w: 98, h: 34 }, '骰子重抽', { size: 13 });
     }
   };
 
   ctrl.drawHelp = function drawHelp(ctx, layout) {
-    const { box, width, height } = layout;
-    const s = (ctrl.scale = Math.max(0.78, Math.min(width / 390, height / 844)));
-    darkScreen(ctx, width, height);
-    const pad = 8 * s;
-    const innerW = box.right - box.left - pad * 2;
+    const map = designMap(layout);
+    ctrl.scale = map.k;
+    drawOverlay(ctx, layout, 0.68);
+    const panel = drawDialogPanel(ctx, map, 'long');
     const title = ctrl.helpReturn === 'playing' && ctrl.game?.mode === 'rogue' ? '无尽模式' : '玩法说明';
-    drawText(ctx, title, box.left + pad, box.top + 26 * s, 24 * s, '#ffe58a', { weight: 900, stroke: '#2f1a0b', strokeWidth: 5 * s });
-    drawText(ctx, `${ctrl.helpPage + 1} / ${ctrl.helpPages.length}`, box.right - pad, box.top + 26 * s, 12 * s, '#e8dcb9', { align: 'right', weight: 600 });
-    const top = box.top + 52 * s;
-    const bottom = box.bottom - 58 * s;
-    const bodyW = innerW;
+    drawDialogTitle(ctx, map, panel, title, { size: 27 });
+    drawDialogClose(ctx, map, panel, 'help-back');
+    const pageText = ctrl.helpPage + 1 + ' / ' + ctrl.helpPages.length;
+    drawStyled(ctx, map, pageText, { x: panel.x + 44, y: panel.y + 35, w: panel.w - 116, h: 20 }, {
+      size: 12.5,
+      align: 'right',
+      family: 'body',
+      weight: 800,
+      color: '#c9f3fc',
+    });
+    const left = panel.x + 5 + 24;
+    const width = panel.w - 10 - 48;
+    const top = panel.y + 5 + 24 + 52;
+    const bottom = panel.y + panel.h - 5 - 24 - 62;
     const paragraphs = ctrl.helpPages[ctrl.helpPage] || [];
-    ctx.font = fontOf(12.5 * s, 600);
-    let y = top + 4 * s;
-    const lineH = 19 * s;
+    ctx.save();
+    ctx.font = bodyFont(16 * map.k, 600);
+    const lineH = 23;
+    let y = top + 8;
     for (const paragraph of paragraphs) {
-      const lines = wrapText(ctx, paragraph, bodyW - 10 * s);
+      const lines = wrapText(ctx, paragraph, (width - 6) * map.k);
       for (const line of lines) {
         if (y > bottom) break;
-        if (line) drawText(ctx, line, box.left + pad + 4 * s, y, 12.5 * s, '#f3ecd5', { weight: 500, maxWidth: bodyW - 8 * s });
+        if (line) {
+          drawStyled(ctx, map, line, { x: left, y: y - lineH / 2, w: width, h: lineH }, {
+            size: 16,
+            align: 'left',
+            family: 'body',
+            weight: 600,
+            color: '#fff4d7',
+            maxWidth: width - 4,
+          });
+        }
         y += lineH;
       }
-      y += 8 * s;
+      y += 10;
       if (y > bottom) break;
     }
-    const btnH = 46 * s;
-    const gap = 8 * s;
-    const btnY = box.bottom - btnH - 5 * s;
-    const navW = (innerW - gap * 2) / 3;
-    drawButton(ctx, 'help-prev', box.left + pad, btnY, navW, btnH, '上一页', { size: 14 * s, disabled: ctrl.helpPage <= 0 });
-    drawButton(ctx, 'help-next', box.left + pad + navW + gap, btnY, navW, btnH, '下一页', { size: 14 * s, disabled: ctrl.helpPage >= ctrl.helpPages.length - 1 });
-    drawButton(ctx, 'help-back', box.left + pad + (navW + gap) * 2, btnY, navW, btnH, '返回', { primary: true, size: 14 * s });
+    ctx.restore();
+    const gap = 8;
+    const bw = (width - gap * 2) / 3;
+    const bh = 44;
+    const by = panel.y + panel.h - 5 - 24 - bh;
+    drawButtonSkin(ctx, map, 'help-prev', { x: left, y: by, w: bw, h: bh }, '上一页', {
+      size: 15,
+      disabled: ctrl.helpPage <= 0,
+    });
+    drawButtonSkin(ctx, map, 'help-next', { x: left + bw + gap, y: by, w: bw, h: bh }, '下一页', {
+      size: 15,
+      disabled: ctrl.helpPage >= ctrl.helpPages.length - 1,
+    });
+    drawButtonSkin(ctx, map, 'help-back', { x: left + (bw + gap) * 2, y: by, w: bw, h: bh }, '返回', {
+      variant: 'green',
+      size: 15,
+    });
   };
 
   ctrl.drawRanking = function drawRanking(ctx, layout) {
-    const { box, width, height } = layout;
-    const s = (ctrl.scale = Math.max(0.78, Math.min(width / 390, height / 844)));
-    darkScreen(ctx, width, height);
-    const pad = 8 * s;
-    const innerW = box.right - box.left - pad * 2;
+    const map = designMap(layout);
+    ctrl.scale = map.k;
+    drawOverlay(ctx, layout, 0.68);
+    const panel = drawDialogPanel(ctx, map, 'mid');
     const mode = ctrl.rankingMode;
     const title = (mode === 'classic' ? '经典' : '无尽') + '排行榜';
-    drawText(ctx, title, box.left + pad, box.top + 26 * s, 24 * s, '#ffe58a', { weight: 900, stroke: '#2f1a0b', strokeWidth: 5 * s });
+    drawDialogTitle(ctx, map, panel, title, { size: 28 });
+    drawDialogClose(ctx, map, panel, 'rank-back');
+    const left = panel.x + 5 + 24 + 6;
+    const width = panel.w - 10 - 48 - 12;
+    const top = panel.y + 5 + 24 + 54;
+    const gap = 8;
+    const btnH = 44;
+    const btnY = panel.y + panel.h - 5 - 24 - btnH;
+    const listBottom = btnY - 12;
     const entries = scoresFor(mode).slice(0, 9);
-    const top = box.top + 58 * s;
-    const listBottom = box.bottom - 112 * s;
     if (!entries.length) {
-      drawText(ctx, '还没有成绩，来当第一名吧！', (box.left + box.right) / 2, box.top + 180 * s, 15 * s, '#f0e5c5', { align: 'center', weight: 600 });
+      drawStyled(ctx, map, '还没有成绩，来当第一名吧！', { x: left, y: top + 46, w: width, h: 28 }, {
+        size: 15,
+        align: 'center',
+        family: 'body',
+        weight: 800,
+        color: '#fff4d7',
+        maxWidth: width,
+      });
     } else {
-      const rowH = Math.min(48 * s, (listBottom - top) / Math.max(1, entries.length));
+      const rowH = Math.min(42, (listBottom - top) / Math.max(1, entries.length));
       entries.forEach((entry, i) => {
         const y = top + i * rowH;
-        panel(ctx, box.left + pad, y, innerW, rowH - 6 * s, i < 3 ? 'rgba(67, 55, 24, 0.72)' : 'rgba(15, 29, 19, 0.62)', i < 3 ? 'rgba(255, 214, 106, 0.5)' : 'rgba(255, 224, 160, 0.16)', 9 * s);
-        drawText(ctx, String(i + 1), box.left + pad + 22 * s, y + (rowH - 6 * s) / 2, 14 * s, i < 3 ? '#ffd66a' : '#d8ccc0', { align: 'center', weight: 800 });
-        drawText(ctx, entry.name, box.left + pad + 44 * s, y + (rowH - 6 * s) / 2, Math.min(13 * s, rowH * 0.34), '#fff4d2', { weight: 600, maxWidth: innerW - 180 * s });
-        drawText(ctx, 'Lv.' + entry.level, box.right - pad - 84 * s, y + (rowH - 6 * s) / 2, 10.5 * s, '#d7e7b0', { align: 'right', weight: 600 });
-        drawText(ctx, formatNumber(entry.score) + ' 分', box.right - pad - 12 * s, y + (rowH - 6 * s) / 2, 13 * s, '#ffe27a', { align: 'right', weight: 800 });
+        roundRect(ctx, map.x(left), map.y(y), map.len(width), map.len(rowH - 6), map.len(11));
+        ctx.fillStyle = '#132f43';
+        ctx.fill();
+        drawStyled(ctx, map, String(i + 1), { x: left + 8, y: y, w: 22, h: rowH - 6 }, {
+          size: 13,
+          align: 'center',
+          family: 'body',
+          color: i < 3 ? '#ffd65b' : '#fff4d7',
+          maxWidth: 24,
+        });
+        drawStyled(ctx, map, entry.name, { x: left + 34, y: y, w: width - 150, h: rowH - 6 }, {
+          size: 13,
+          align: 'left',
+          family: 'body',
+          weight: 700,
+          color: '#fff4d7',
+          maxWidth: width - 154,
+        });
+        drawStyled(ctx, map, 'Lv.' + entry.level + '　' + formatNumber(entry.score) + ' 分', {
+          x: left + 34,
+          y: y,
+          w: width - 42,
+          h: rowH - 6,
+        }, {
+          size: 13,
+          align: 'right',
+          family: 'body',
+          weight: 800,
+          color: '#fff4d7',
+          maxWidth: width - 42,
+        });
       });
     }
-    const btnH = 46 * s;
-    const gap = 8 * s;
-    const btnY = box.bottom - btnH - 5 * s;
-    const half = (innerW - gap) / 2;
-    drawButton(ctx, 'rank-toggle', box.left + pad, btnY, half, btnH, mode === 'classic' ? '看无尽排行榜' : '看经典排行榜', { size: 13.5 * s });
-    drawButton(ctx, 'rank-back', box.left + pad + half + gap, btnY, half, btnH, '返回', { primary: true, size: 14 * s });
+    const half = (width - gap) / 2;
+    drawButtonSkin(ctx, map, 'rank-toggle', { x: left, y: btnY, w: half, h: btnH }, mode === 'classic' ? '看无尽排行榜' : '看经典排行榜', { size: 14 });
+    drawButtonSkin(ctx, map, 'rank-back', { x: left + half + gap, y: btnY, w: half, h: btnH }, '返回', { variant: 'green', size: 15 });
   };
 
   ctrl.drawOver = function drawOver(ctx, layout) {
     const over = ctrl.over;
     if (!over) return;
-    const { box, width, height } = layout;
-    const s = (ctrl.scale = Math.max(0.78, Math.min(width / 390, height / 844)));
-    darkScreen(ctx, width, height);
-    const cx = (box.left + box.right) / 2;
-    const pad = 8 * s;
-    const innerW = box.right - box.left - pad * 2;
-    let y = box.top + 8 * s;
-    drawText(ctx, over.recordBroken ? '新纪录！' : '游戏结束', cx, y + 20 * s, 26 * s, over.recordBroken ? '#ffe36a' : '#f3e2b5', { align: 'center', weight: 900, stroke: '#2f1a0b', strokeWidth: 5 * s });
-    y += 46 * s;
-    drawText(ctx, formatNumber(over.entry.score) + ' 分', cx, y + 20 * s, 34 * s, '#ffe27a', { align: 'center', weight: 900, stroke: '#2f1a0b', strokeWidth: 5 * s });
-    y += 44 * s;
-    drawText(ctx, `第 ${over.entry.level} 级　最高连击 ×${over.entry.maxCombo}`, cx, y + 8 * s, 12.5 * s, '#efe5c8', { align: 'center', weight: 600 });
-    y += 26 * s;
+    const map = designMap(layout);
+    ctrl.scale = map.k;
+    drawOverlay(ctx, layout, 0.68);
+    const panel = drawDialogPanel(ctx, map, 'mid');
+    drawDialogTitle(ctx, map, panel, over.recordBroken ? '新纪录！' : '游戏结束', { size: 28 });
+    drawStyled(ctx, map, formatNumber(over.entry.score) + ' 分', { x: panel.x + 30, y: panel.y + 68, w: panel.w - 60, h: 38 }, {
+      size: 32,
+      align: 'center',
+      family: 'body',
+      color: '#ffd65b',
+      stroke: '#151f20',
+      strokeWidth: 4,
+      shadow: '#131c21',
+      shadowY: 3,
+      maxWidth: panel.w - 80,
+    });
+    drawStyled(ctx, map, '第 ' + over.entry.level + ' 级　最高连击 ×' + over.entry.maxCombo, {
+      x: panel.x + 24,
+      y: panel.y + 118,
+      w: panel.w - 48,
+      h: 22,
+    }, {
+      size: 14,
+      align: 'center',
+      family: 'body',
+      weight: 700,
+      color: '#fff4d7',
+      maxWidth: panel.w - 60,
+    });
+    let y = panel.y + 148;
     if (over.entry.mode === 'rogue' && over.game) {
       const g = over.game;
-      drawText(ctx, `生存 ${clockText(g.elapsed || 0)} · 碎石 ${g.combat?.broken || 0} 块 · 击败 ${g.kills || 0} 条`, cx, y + 8 * s, 11 * s, '#e2d7b8', { align: 'center', weight: 500, maxWidth: innerW });
-      y += 18 * s;
-      drawText(ctx, `${g.life?.reason || '生命耗尽'} · 获救 ${g.life?.saves || 0} 次`, cx, y + 8 * s, 11 * s, '#e2d7b8', { align: 'center', weight: 500, maxWidth: innerW });
-      y += 18 * s;
-      drawText(ctx, `审判躲过 ${(g.trial?.escaped || 0) + (g.trial?.goldWins || 0)} / ${g.trial?.pulses || 0} 波 · 金区 ${g.trial?.goldWins || 0} 次`, cx, y + 8 * s, 11 * s, '#e2d7b8', { align: 'center', weight: 500, maxWidth: innerW });
-      y += 20 * s;
-    } else {
-      y += 2 * s;
+      const rows = [
+        '生存 ' + clockText(g.elapsed || 0) + ' · 碎石 ' + (g.combat?.broken || 0) + ' 块 · 击败 ' + (g.kills || 0) + ' 条',
+        (g.life?.reason || '生命耗尽') + ' · 获救 ' + (g.life?.saves || 0) + ' 次',
+        '审判躲过 ' + ((g.trial?.escaped || 0) + (g.trial?.goldWins || 0)) + ' / ' + (g.trial?.pulses || 0) + ' 波 · 金区 ' + (g.trial?.goldWins || 0) + ' 次',
+      ];
+      rows.forEach((row, i) => {
+        drawStyled(ctx, map, row, { x: panel.x + 24, y: y + i * 20, w: panel.w - 48, h: 20 }, {
+          size: 12,
+          align: 'center',
+          family: 'body',
+          weight: 600,
+          color: '#fff4d7',
+          maxWidth: panel.w - 60,
+        });
+      });
+      y += 66;
     }
     const rank = over.rank;
     let rankText = '正在结算…';
     if (rank === -1) rankText = '无法保存云存档';
     else if (rank === 0) rankText = '未上榜';
     else if (rank > 0) rankText = '云存档第 ' + rank + ' 名';
-    drawText(ctx, rankText, cx, y + 8 * s, 12.5 * s, rank > 0 ? '#9ff07d' : '#d7cbb0', { align: 'center', weight: 700 });
-    y += 24 * s;
+    drawStyled(ctx, map, rankText, { x: panel.x + 24, y, w: panel.w - 48, h: 22 }, {
+      size: 13,
+      align: 'center',
+      family: 'body',
+      weight: 800,
+      color: rank > 0 ? '#9ff07d' : '#fff4d7',
+      maxWidth: panel.w - 60,
+    });
+    y += 26;
     if (rank > 0) {
-      drawText(ctx, '选择署名', box.left + pad + 4 * s, y + 6 * s, 11 * s, '#e6d8b6', { weight: 600 });
-      y += 18 * s;
-      const chipGap = 6 * s;
-      const chipW = (innerW - chipGap) / 2;
-      const chipH = 34 * s;
+      drawStyled(ctx, map, '选择署名', { x: panel.x + 40, y, w: panel.w - 80, h: 18 }, {
+        size: 12,
+        align: 'left',
+        family: 'body',
+        weight: 700,
+        color: '#c9f3fc',
+      });
+      y += 22;
+      const chipGap = 8;
+      const chipW = (panel.w - 48 - chipGap) / 2;
+      const chipH = 38;
       PRESETS.forEach((name, i) => {
-        const r = Math.floor(i / 2);
-        const c = i % 2;
-        const x = box.left + pad + c * (chipW + chipGap);
-        const yy = y + r * (chipH + chipGap);
-        const selected = over.entry.name === name;
-        drawButton(ctx, 'name:' + name, x, yy, chipW, chipH, name, {
-          primary: selected,
-          size: 12.5 * s,
-          radius: 9 * s,
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        const rect = { x: panel.x + 24 + col * (chipW + chipGap), y: y + row * (chipH + 8), w: chipW, h: chipH };
+        drawButtonSkin(ctx, map, 'name:' + name, rect, name, {
+          variant: over.entry.name === name ? 'green' : 'blue',
+          size: 13.5,
         });
       });
-      y += chipH * 2 + chipGap + 6 * s;
+      y += chipH * 2 + 8 + 10;
       if (over.message) {
-        drawText(ctx, over.message, cx, y + 6 * s, 11 * s, '#a9ec8b', { align: 'center', weight: 600 });
-        y += 14 * s;
+        drawStyled(ctx, map, over.message, { x: panel.x + 24, y: y, w: panel.w - 48, h: 20 }, {
+          size: 12,
+          align: 'center',
+          family: 'body',
+          weight: 700,
+          color: '#9ff07d',
+          maxWidth: panel.w - 60,
+        });
       }
     }
-    const btnH = 44 * s;
-    const gap = 8 * s;
-    const btnY = Math.min(box.bottom - btnH * 3 - gap * 2 - 4 * s, Math.max(y + 4 * s, box.top + 300 * s));
-    drawButton(ctx, 'over-again', cx - Math.min(innerW, 240 * s) / 2, btnY, Math.min(innerW, 240 * s), btnH, '再玩一次', { primary: true, size: 16 * s });
-    const rowY = btnY + btnH + gap;
-    const half = (innerW - gap) / 2;
-    drawButton(ctx, 'over-rank', box.left + pad, rowY, half, btnH, '排行榜', { size: 14 * s });
-    drawButton(ctx, 'over-home', box.left + pad + half + gap, rowY, half, btnH, '返回首页', { size: 14 * s });
+    const btnW = 240;
+    const btnH = 46;
+    const bx = panel.x + (panel.w - btnW) / 2;
+    const row2Y = panel.y + panel.h - 5 - 24 - btnH;
+    const row1Y = row2Y - btnH - 10;
+    drawButtonSkin(ctx, map, 'over-again', { x: bx, y: row1Y, w: btnW, h: btnH }, '再玩一次', { variant: 'green', size: 19 });
+    const half = (panel.w - 48 - 8) / 2;
+    drawButtonSkin(ctx, map, 'over-rank', { x: panel.x + 24, y: row2Y, w: half, h: btnH }, '排行榜', { size: 17 });
+    drawButtonSkin(ctx, map, 'over-home', { x: panel.x + 24 + half + 8, y: row2Y, w: half, h: btnH }, '返回首页', { size: 17 });
   };
 
   return ctrl;
