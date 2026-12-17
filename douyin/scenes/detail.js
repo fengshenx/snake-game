@@ -201,6 +201,7 @@ export async function createDetail(state, refreshHud, view) {
     lastPointerAction: -Infinity,
     boardRect: null,
     innerRect: null,
+    swipeRect: null,
     over: null,
     rankingMode: 'classic',
     rankingFrom: 'home',
@@ -260,6 +261,7 @@ export async function createDetail(state, refreshHud, view) {
       this.over = null;
       this.boardRect = null;
       this.innerRect = null;
+      this.swipeRect = null;
       this.screen = 'playing';
       cue('start');
       refreshHud(true);
@@ -615,11 +617,11 @@ export async function createDetail(state, refreshHud, view) {
           this.screen === 'playing' &&
           this.game &&
           this.game.state === 'playing' &&
-          this.innerRect &&
-          point.x >= this.innerRect.x &&
-          point.x <= this.innerRect.x + this.innerRect.w &&
-          point.y >= this.innerRect.y &&
-          point.y <= this.innerRect.y + this.innerRect.h
+          this.swipeRect &&
+          point.x >= this.swipeRect.x &&
+          point.x <= this.swipeRect.x + this.swipeRect.w &&
+          point.y >= this.swipeRect.y &&
+          point.y <= this.swipeRect.y + this.swipeRect.h
         ) {
           this.swipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
         }
@@ -1479,12 +1481,25 @@ export async function createDetail(state, refreshHud, view) {
     const hudImage = rogue ? UI.endlessHud : UI.classicHud;
     drawFull(ctx, map, hudImage);
     const boardBase = map.rect(M[rogue ? 'endless:#board' : 'classic:#board']);
-    const side = boardBase.w;
-    const cx = boardBase.x + boardBase.w / 2;
-    const cy = boardBase.y + boardBase.h / 2;
+    const side = 351;
+    const cx = layout.width / 2;
+    let cy = boardBase.y + boardBase.h / 2;
+    if (rogue) {
+      const top = map.y(M['endless:#vitals'].y + M['endless:#vitals'].h);
+      const bottom = map.y(M['endless:#encounter'].y);
+      cy = (top + bottom) / 2;
+    }
     ctrl.innerRect = { x: cx - side / 2, y: cy - side / 2, w: side, h: side };
     const frameSide = side * (380.234 / 351);
     ctrl.boardRect = { x: cx - frameSide / 2, y: cy - frameSide / 2, w: frameSide, h: frameSide };
+    ctrl.swipeRect = {
+      x: Math.max(ctrl.innerRect.x, layout.box.left),
+      y: Math.max(ctrl.innerRect.y, layout.box.top),
+      w: 0,
+      h: 0,
+    };
+    ctrl.swipeRect.w = Math.min(ctrl.innerRect.x + ctrl.innerRect.w, layout.box.right) - ctrl.swipeRect.x;
+    ctrl.swipeRect.h = Math.min(ctrl.innerRect.y + ctrl.innerRect.h, layout.box.bottom) - ctrl.swipeRect.y;
     drawHeaderHud(ctx, map, g, rogue);
     if (rogue) drawEndlessPanels(ctx, map, g);
     else {
