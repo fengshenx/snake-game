@@ -110,6 +110,27 @@ export function designMap(layout) {
   };
 }
 
+export function dialogMap(layout) {
+  const { box } = layout;
+  const k = Math.min(layout.width / 390, layout.height / 844);
+  const ox = (layout.width - 390 * k) / 2;
+  const oy = (box.top + box.bottom) / 2 - 422 * k;
+  return {
+    k,
+    kx: k,
+    ky: k,
+    ox,
+    oy,
+    x: (value) => ox + value * k,
+    y: (value) => oy + value * k,
+    w: (value) => value * k,
+    h: (value) => value * k,
+    len: (value) => value * k,
+    rect: (r) => ({ x: ox + r.x * k, y: oy + r.y * k, w: r.w * k, h: r.h * k }),
+    clip: (r) => ({ x: ox + r.x * k, y: oy + r.y * k, w: r.width * k, h: r.height * k }),
+  };
+}
+
 export function drawFull(ctx, map, image) {
   ctx.drawImage(image, map.x(0), map.y(0), map.w(390), map.h(844));
 }

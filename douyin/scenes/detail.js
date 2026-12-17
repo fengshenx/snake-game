@@ -12,7 +12,7 @@ import { cards, describe, fusions, schools, slots, starters } from '../src/endle
 import { relics } from '../src/endless/survival.js';
 import { events } from '../src/endless/events.js';
 import { overlay } from '../src/endless/overlay.js';
-import { loadUiSkin, designMap, drawFull, drawClip } from '../src/ui/skin.js';
+import { loadUiSkin, designMap, dialogMap, drawFull, drawClip } from '../src/ui/skin.js';
 import { beep, isMuted, mute, play } from '../src/core/audio.js';
 import { COLS, SPEEDUP_EVERY } from '../src/core/constants.js';
 import {
@@ -76,6 +76,25 @@ function wrapText(ctx, text, maxWidth) {
     if (line) lines.push(line);
   }
   return lines;
+}
+
+function wrapBalanced(ctx, text, maxWidth) {
+  const lines = wrapText(ctx, text, maxWidth);
+  if (lines.length <= 1) return lines;
+  let lo = maxWidth / lines.length;
+  let hi = maxWidth;
+  let best = lines;
+  for (let i = 0; i < 12; i++) {
+    const mid = (lo + hi) / 2;
+    const attempt = wrapText(ctx, text, mid);
+    if (attempt.length <= lines.length) {
+      best = attempt;
+      hi = mid;
+    } else {
+      lo = mid;
+    }
+  }
+  return best;
 }
 
 function formatNumber(value) {
@@ -1459,7 +1478,7 @@ export async function createDetail(state, refreshHud, view) {
   };
 
   ctrl.drawCore = function drawCore(ctx, layout) {
-    const map = designMap(layout);
+    const map = dialogMap(layout);
     ctrl.scale = map.k;
     drawOverlay(ctx, layout, 0.68);
     drawClip(ctx, map, UI.core, M.core_clip);
@@ -1510,7 +1529,7 @@ export async function createDetail(state, refreshHud, view) {
   };
 
   ctrl.drawPaused = function drawPaused(ctx, layout) {
-    const map = designMap(layout);
+    const map = dialogMap(layout);
     ctrl.scale = map.k;
     drawOverlay(ctx, layout, 0.68);
     const panel = drawDialogPanel(ctx, map, 'short');
@@ -1528,7 +1547,7 @@ export async function createDetail(state, refreshHud, view) {
   };
 
   ctrl.drawDraftPause = function drawDraftPause(ctx, layout) {
-    const map = designMap(layout);
+    const map = dialogMap(layout);
     ctrl.scale = map.k;
     drawOverlay(ctx, layout, 0.68);
     const panel = drawDialogPanel(ctx, map, 'short');
@@ -1545,7 +1564,7 @@ export async function createDetail(state, refreshHud, view) {
   ctrl.drawDraft = function drawDraft(ctx, layout) {
     const g = ctrl.game;
     if (!g) return;
-    const map = designMap(layout);
+    const map = dialogMap(layout);
     ctrl.scale = map.k;
     drawOverlay(ctx, layout, 0.68);
     drawClip(ctx, map, UI.draftShell, M.draft_shell_clip);
@@ -1586,12 +1605,22 @@ export async function createDetail(state, refreshHud, view) {
       }
       const mainKey = card.gift ? 'crown' : card.life ? 'heart' : card.school;
       const mainIcon = emblemImage(mainKey);
-      const iconSize = 43;
+      const iconSize = 52;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = map.len(0.9);
+      ctx.shadowOffsetY = map.len(2.4);
       ctx.drawImage(mainIcon, map.x(medalRect.x + (medalRect.w - iconSize) / 2), map.y(medalRect.y + (medalRect.h - iconSize) / 2), map.w(iconSize), map.h(iconSize));
+      ctx.restore();
       if (card.pair) {
         const second = emblemImage(card.pair[1]);
-        const s2 = 34;
-        ctx.drawImage(second, map.x(medalRect.x + medalRect.w * 0.63), map.y(medalRect.y + medalRect.h * 0.63), map.w(s2), map.h(s2));
+        const s2 = 35;
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.4)';
+        ctx.shadowBlur = map.len(0.8);
+        ctx.shadowOffsetY = map.len(2);
+        ctx.drawImage(second, map.x(medalRect.x + medalRect.w * 0.55), map.y(medalRect.y + medalRect.h * 0.5), map.w(s2), map.h(s2));
+        ctx.restore();
       }
       const colX = ox + 78.2;
       const colW = 222.06;
@@ -1620,11 +1649,11 @@ export async function createDetail(state, refreshHud, view) {
       ctx.save();
       let descSize = 13;
       ctx.font = bodyFont(descSize * map.k, 650);
-      let lines = wrapText(ctx, describe(card, g.ranks), colW * map.k);
+      let lines = wrapBalanced(ctx, describe(card, g.ranks), colW * map.k);
       if (lines.length > 2) {
         descSize = 11.4;
         ctx.font = bodyFont(descSize * map.k, 650);
-        lines = wrapText(ctx, describe(card, g.ranks), colW * map.k);
+        lines = wrapBalanced(ctx, describe(card, g.ranks), colW * map.k);
       }
       if (lines.length > 3) lines = lines.slice(0, 3);
       ctx.restore();
@@ -1672,7 +1701,7 @@ export async function createDetail(state, refreshHud, view) {
   };
 
   ctrl.drawHelp = function drawHelp(ctx, layout) {
-    const map = designMap(layout);
+    const map = dialogMap(layout);
     ctrl.scale = map.k;
     drawOverlay(ctx, layout, 0.68);
     const panel = drawDialogPanel(ctx, map, 'long');
@@ -1735,7 +1764,7 @@ export async function createDetail(state, refreshHud, view) {
   };
 
   ctrl.drawRanking = function drawRanking(ctx, layout) {
-    const map = designMap(layout);
+    const map = dialogMap(layout);
     ctrl.scale = map.k;
     drawOverlay(ctx, layout, 0.68);
     const panel = drawDialogPanel(ctx, map, 'mid');
@@ -1805,7 +1834,7 @@ export async function createDetail(state, refreshHud, view) {
   ctrl.drawOver = function drawOver(ctx, layout) {
     const over = ctrl.over;
     if (!over) return;
-    const map = designMap(layout);
+    const map = dialogMap(layout);
     ctrl.scale = map.k;
     drawOverlay(ctx, layout, 0.68);
     const panel = drawDialogPanel(ctx, map, 'mid');
