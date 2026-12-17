@@ -264,7 +264,7 @@ export const withRules = Base => class extends Base {
     }
   }
 
-  // ---- 核心步进（对齐 legacy step）----
+  // ---- 核心步进 ----
   step() {
     this.entryLean = this.lean;
     this.lean = 0;

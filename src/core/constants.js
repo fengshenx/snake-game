@@ -1,4 +1,4 @@
-// 全部数值常量（与 legacy classic-v1 规则一一对应，改动需两边对账）
+// 全部数值常量
 export const COLS = 24;
 export const BASE_STEP_MS = 230;
 export const MIN_STEP_MS = 70;

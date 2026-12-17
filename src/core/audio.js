@@ -8,7 +8,7 @@ export function mute(value) {
 export function soundOutput() {
   return muted ? null : output;
 }
-// WebAudio 合成音效（移植自 legacy，无外部音频文件）
+// WebAudio 合成音效（无外部音频文件）
 let audioCtx = null;
 
 export function beep(freq, duration, type = 'square', volume = 0.08, slideTo = null) {

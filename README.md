@@ -99,7 +99,7 @@ node --test src/classic/*.test.js src/endless/*.test.js
 - 分数继续使用原 localStorage 和 IndexedDB，浏览器及访问来源需一致。经典和无尽共用上次保存的非空昵称，关掉网页再打开仍可自动填入。
 - 两个模式最多缓存两次转向。有效方向输入让蛇头提前转动，当前格剩余移动时间最多 85 毫秒，转角逐格判定，直行速度保持不变。破盾停顿仍为 420 毫秒，其间可预输入。
 - 底栏从左到右为减速、磁铁、护盾、斧头和三倍得分。拾取自动生效，蓝光表示生效中，计时效果显示剩余秒数。顶部星标随升级进度移动，右下角的绿条显示连击剩余时间。
-- `src/classic/rules.js` 和 `enemies/` 为共享规则。原 Phaser 入口保留在 `src/phaser.js`，旧版素材、切图工具及 `docs/design.md` 仅供旧版参考。
+- `src/classic/rules.js` 和 `enemies/` 为共享规则。
 
 ### 无尽模式
 
@@ -118,7 +118,7 @@ node --test src/classic/*.test.js src/endless/*.test.js
 - 01:15 开始「神庙审判」。每波倒计时归零时检查蛇头所在格。蓝区更大，金区每波额外得分且在非狂热时补 15 点能量。两区均可穿墙进入。错过时护盾、受伤保护和救援照常生效。用狂热抵挡一次会额外消耗最多 2 秒狂热。
 - 审判从两波起步，逐渐加到 14 波，蓝区从 7×7 缩到 2×2，预警从 2.62 秒缩到 0.9 秒。标记时根据蛇身、敌蛇、岩石、已缓存的转向和移动速度找通路。位置公布后固定，其他蛇仍可切断路线。审判期间暂停普通事件和新落石，升级选卡推迟到最后一波结束。
 - 六种限时事件轮换。红色预警格会落石，金巢可直接撞碎。蛇身最多 60 节，每 45 秒蜕皮，速度随生存时间提升。最高分沿用 `cartoon-snake-best_rogue`，排行榜以 `mode=rogue` 独立筛选，保留前版无尽成绩。
-- 新入口使用 `src/endless/` 下的规则、卡池、战斗、事件和 UI。棋盘与角色共用经典的 Three.js 正交渲染，技能轨迹绘在棋盘和角色之间。旧版 `src/rogue/` 随原 Phaser 入口保留。
+- 无尽模式使用 `src/endless/` 下的规则、卡池、战斗、事件和 UI。棋盘与角色共用经典的 Three.js 正交渲染，技能轨迹绘在棋盘和角色之间。
 
 ## 平衡测试
 
@@ -151,7 +151,7 @@ node --test src/classic/*.test.js src/endless/*.test.js
 | `src/endless/` | 无尽模式的规则、卡池、战斗、事件和 UI |
 | `src/*.webp`、`src/icons.js`、`src/style.css` | 首页背景、角色立绘、实战外围景观、石砖图集、按钮图标与布局动画 |
 | `tools/balance.mjs` | 自动化平衡测试脚本 |
-| `docs/design.md` | 旧版美术管线记录 |
+| `tools/planner.mjs` | 测试与平衡脚本用的自动寻路与决策 |
 
 `src/temple.webp`、`src/slick.webp`、`src/canal.webp` 和 `src/jungle.webp` 是根据两张概念图生成的首页背景、角色立绘和实战外围景观。`src/tiles.webp` 是石砖图集，`src/props.webp` 由棋盘和底栏共享，`src/icons.js` 为按钮矢量图标。
 
@@ -164,7 +164,7 @@ npm run build
 node --test src/classic/*.test.js src/endless/*.test.js
 ```
 
-依赖 Three.js（渲染）、Phaser 4（旧版入口保留）与 Vite 8（构建，单文件产物）。
+依赖 Three.js（渲染）与 Vite 8（构建，单文件产物）。
 
 ## 下一步
 
