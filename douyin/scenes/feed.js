@@ -21,8 +21,9 @@ export function createFeed(state, { refreshHud }) {
   const images = {};
   const wanted = {
     hero: './assets/ui/feed-hero.png',
-    apple: './assets/ui/feed-apple.png',
-    appleActive: './assets/ui/feed-apple-active.png',
+    orb: './assets/ui/feed-orb.png',
+    orbActive: './assets/ui/feed-orb-active.png',
+    fruit: './assets/ui/icons/fruit.png',
   };
   for (const [key, src] of Object.entries(wanted)) {
     loadImage(src)
@@ -75,21 +76,21 @@ export function createFeed(state, { refreshHud }) {
   }
 
   function drawHud(ctx, layout) {
-    const { box, width, height } = layout;
+    const { box, width } = layout;
     const font = layout.fontFamily || 'sans-serif';
     const bw = box.right - box.left;
     const bh = box.bottom - box.top;
     const u = Math.min(bw / 292, bh / 506);
     backdrop = Math.max(0.7, u);
-    const cx = (box.left + box.right) / 2;
+    const cx = width / 2;
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
     drawMotes(ctx, box, Math.max(0.7, u));
     const hero = images.hero;
-    const apple = pulse > 0.35 && images.appleActive ? images.appleActive : images.apple;
-    if (!hero || !apple) {
+    const orb = pulse > 0.35 && images.orbActive ? images.orbActive : images.orb;
+    if (!hero || !orb || !images.fruit) {
       ctx.fillStyle = '#fff4cf';
       ctx.font = `900 ${15 * u}px "PingFang SC", ${font}`;
       ctx.fillText('丛林神庙加载中…', cx, box.top + bh * 0.5);
@@ -128,7 +129,9 @@ export function createFeed(state, { refreshHud }) {
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
-    ctx.drawImage(apple, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+    ctx.drawImage(orb, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+    const iconSize = slotSize * 0.98;
+    ctx.drawImage(images.fruit, -iconSize / 2 + iconSize * 0.014, -iconSize / 2, iconSize, iconSize);
     ctx.restore();
 
     if (gainAge > 0 && gainAge < 0.8) {
