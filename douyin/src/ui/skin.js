@@ -89,35 +89,39 @@ export async function loadUiSkin() {
 
 export function designMap(layout) {
   const { box } = layout;
-  const width = 390;
-  const height = 844;
-  const k = Math.max(0.1, Math.min((box.right - box.left) / width, (box.bottom - box.top) / height));
-  const ox = box.left + ((box.right - box.left) - width * k) / 2;
-  const oy = box.top + ((box.bottom - box.top) - height * k) / 2;
+  // 原版 390×844 画布的主体内容位于 x=19..371；横向铺满安全区，纵向压缩进安全区。
+  const kx = (box.right - box.left) / 352;
+  const ky = (box.bottom - box.top) / 844;
+  const ox = box.left - 19 * kx;
+  const oy = box.top;
   return {
-    k,
+    k: ky,
+    kx,
+    ky,
     ox,
     oy,
-    x: (value) => ox + value * k,
-    y: (value) => oy + value * k,
-    len: (value) => value * k,
-    rect: (r) => ({ x: ox + r.x * k, y: oy + r.y * k, w: r.w * k, h: r.h * k }),
-    clip: (r) => ({ x: ox + r.x * k, y: oy + r.y * k, w: r.width * k, h: r.height * k }),
+    x: (value) => ox + value * kx,
+    y: (value) => oy + value * ky,
+    w: (value) => value * kx,
+    h: (value) => value * ky,
+    len: (value) => value * ky,
+    rect: (r) => ({ x: ox + r.x * kx, y: oy + r.y * ky, w: r.w * kx, h: r.h * ky }),
+    clip: (r) => ({ x: ox + r.x * kx, y: oy + r.y * ky, w: r.width * kx, h: r.height * ky }),
   };
 }
 
 export function drawFull(ctx, map, image) {
-  ctx.drawImage(image, map.x(0), map.y(0), map.len(390), map.len(844));
+  ctx.drawImage(image, map.x(0), map.y(0), map.w(390), map.h(844));
 }
 
 export function drawClip(ctx, map, image, clip) {
-  ctx.drawImage(image, map.x(clip.x), map.y(clip.y), map.len(clip.width), map.len(clip.height));
+  ctx.drawImage(image, map.x(clip.x), map.y(clip.y), map.w(clip.width), map.h(clip.height));
 }
 
 export function drawDesignRect(ctx, map, image, r) {
-  ctx.drawImage(image, map.x(r.x), map.y(r.y), map.len(r.w), map.len(r.h));
+  ctx.drawImage(image, map.x(r.x), map.y(r.y), map.w(r.w), map.h(r.h));
 }
 
 export function drawDesignClip(ctx, map, image, clip) {
-  ctx.drawImage(image, map.x(clip.x), map.y(clip.y), map.len(clip.width), map.len(clip.height));
+  ctx.drawImage(image, map.x(clip.x), map.y(clip.y), map.w(clip.width), map.h(clip.height));
 }

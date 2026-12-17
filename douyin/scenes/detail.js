@@ -694,8 +694,8 @@ export async function createDetail(state, refreshHud, view) {
   function hitDesign(id, map, r, minCss = 48) {
     let x = map.x(r.x);
     let y = map.y(r.y);
-    let w = map.len(r.w);
-    let h = map.len(r.h);
+    let w = map.w(r.w);
+    let h = map.h(r.h);
     if (w < minCss) {
       x -= (minCss - w) / 2;
       w = minCss;
@@ -781,13 +781,13 @@ export async function createDetail(state, refreshHud, view) {
   }
 
   function pressTint(ctx, map, r) {
-    roundRect(ctx, map.x(r.x), map.y(r.y), map.len(r.w), map.len(r.h), map.len(10));
+    roundRect(ctx, map.x(r.x), map.y(r.y), map.w(r.w), map.h(r.h), map.len(10));
     ctx.fillStyle = 'rgba(255,255,255,0.10)';
     ctx.fill();
   }
 
   function drawRound(ctx, map, id, r, image) {
-    ctx.drawImage(image, map.x(r.x), map.y(r.y), map.len(r.w), map.len(r.h));
+    ctx.drawImage(image, map.x(r.x), map.y(r.y), map.w(r.w), map.h(r.h));
     if (ctrl.pressed?.id === id) {
       ctx.save();
       ctx.globalAlpha = 0.25;
@@ -828,8 +828,8 @@ export async function createDetail(state, refreshHud, view) {
     const pressed = !!id && ctrl.pressed?.id === id;
     const dx = map.x(r.x - pad);
     const dy = map.y(r.y - pad);
-    const dw = map.len(r.w + pad * 2);
-    const dh = map.len(r.h + pad * 2);
+    const dw = map.w(r.w + pad * 2);
+    const dh = map.h(r.h + pad * 2);
     ctx.save();
     if (opts.disabled) ctx.globalAlpha = 0.45;
     if (pressed) {
@@ -871,7 +871,7 @@ export async function createDetail(state, refreshHud, view) {
   function drawDialogClose(ctx, map, panel, actionId) {
     const r = { x: panel.x + 296.33, y: panel.y + 19, w: 40.67, h: 40.67 };
     const clip = { x: r.x - 4, y: r.y - 4, w: 48.67, h: 48.67 };
-    ctx.drawImage(UI.dialogClose, map.x(clip.x), map.y(clip.y), map.len(clip.w), map.len(clip.h));
+    ctx.drawImage(UI.dialogClose, map.x(clip.x), map.y(clip.y), map.w(clip.w), map.h(clip.h));
     hitDesign(actionId, map, r);
   }
 
@@ -970,7 +970,7 @@ export async function createDetail(state, refreshHud, view) {
     const trackY = trackRect.y;
     const trackH = trackRect.h;
     const clip = { x: trackX - 4, y: trackY - 4, w: trackW + 8, h: trackH + 8 };
-    ctx.drawImage(UI.track, map.x(clip.x), map.y(clip.y), map.len(clip.w), map.len(clip.h));
+    ctx.drawImage(UI.track, map.x(clip.x), map.y(clip.y), map.w(clip.w), map.h(clip.h));
     const progress = rogue
       ? Math.min(g.need, Math.floor(g.xp)) / g.need
       : (g.eaten % SPEEDUP_EVERY) / SPEEDUP_EVERY;
@@ -979,7 +979,7 @@ export async function createDetail(state, refreshHud, view) {
       const img = UI.trackFill;
       const cropW = Math.max(1, Math.round(8 + (img.width - 16) * p));
       const destW = 4 + trackW * p;
-      ctx.drawImage(img, 0, 0, cropW, img.height, map.x(clip.x), map.y(clip.y), map.len(destW), map.len(clip.h));
+      ctx.drawImage(img, 0, 0, cropW, img.height, map.x(clip.x), map.y(clip.y), map.w(destW), map.h(clip.h));
     }
     const star = M[rogue ? 'endless:#track .star' : 'classic:#track .star'];
     const starSize = star.w;
@@ -989,8 +989,8 @@ export async function createDetail(state, refreshHud, view) {
       ICON.double,
       map.x(starCx - starSize / 2),
       map.y(starCy - starSize / 2),
-      map.len(starSize),
-      map.len(starSize),
+      map.w(starSize),
+      map.h(starSize),
     );
     const levelRect = M[rogue ? 'endless:#level' : 'classic:#level'];
     drawStyled(ctx, map, 'Lv.' + String(g.level).padStart(2, '0'), levelRect, {
@@ -1035,7 +1035,7 @@ export async function createDetail(state, refreshHud, view) {
       shadowY: 1.778,
       scaleX: 0.86,
     });
-    ctx.drawImage(ICON.cup, map.x(cupX), map.y(bestRect.y), map.len(cupSize), map.len(cupSize));
+    ctx.drawImage(ICON.cup, map.x(cupX), map.y(bestRect.y), map.w(cupSize), map.h(cupSize));
     const countText = rogue
       ? Math.min(g.need, Math.floor(g.xp)) + '/' + g.need
       : (g.eaten % SPEEDUP_EVERY) + '/' + SPEEDUP_EVERY;
@@ -1058,8 +1058,8 @@ export async function createDetail(state, refreshHud, view) {
       fruitIcon,
       map.x(countX - 2.34 - cupSize),
       map.y(applesRect.y),
-      map.len(cupSize),
-      map.len(cupSize),
+      map.w(cupSize),
+      map.h(cupSize),
     );
   }
 
@@ -1074,8 +1074,8 @@ export async function createDetail(state, refreshHud, view) {
         img,
         map.x(slot.x - activePad),
         map.y(slot.y - activePad),
-        map.len(slot.w + activePad * 2),
-        map.len(slot.h + activePad * 2),
+        map.w(slot.w + activePad * 2),
+        map.h(slot.h + activePad * 2),
       );
       let badge = '';
       if (slot.type === 'slow' || slot.type === 'double') {
@@ -1107,10 +1107,10 @@ export async function createDetail(state, refreshHud, view) {
       const innerW = (chainRect.w - 8) * remain;
       const x = chainRect.x + 4;
       const y = chainRect.y + 4;
-      roundRect(ctx, map.x(x), map.y(y), map.len(innerW), map.len(innerH), map.len(innerH / 2));
+      roundRect(ctx, map.x(x), map.y(y), map.w(innerW), map.h(innerH), map.len(innerH / 2));
       ctx.fillStyle = '#40a62c';
       ctx.fill();
-      roundRect(ctx, map.x(x), map.y(y), map.len(innerW), map.len(innerH * 0.5), map.len(innerH / 2));
+      roundRect(ctx, map.x(x), map.y(y), map.w(innerW), map.h(innerH * 0.5), map.len(innerH / 2));
       ctx.fillStyle = '#b0ee64';
       ctx.fill();
     }
@@ -1152,7 +1152,7 @@ export async function createDetail(state, refreshHud, view) {
       const key = card.gift ? 'crown' : card.life ? 'heart' : card.school;
       const icon = emblemImage(key);
       const size = Math.min(sr.w, sr.h) * 0.86;
-      ctx.drawImage(icon, map.x(sr.x + (sr.w - size) / 2), map.y(sr.y + (sr.h - size) / 2), map.len(size), map.len(size));
+      ctx.drawImage(icon, map.x(sr.x + (sr.w - size) / 2), map.y(sr.y + (sr.h - size) / 2), map.w(size), map.h(size));
     }
     const fusionCount = Object.keys(g.ranks).filter((id) => cards[id]?.pair).length;
     const bRect = M['endless:#skills b'];
@@ -1171,14 +1171,14 @@ export async function createDetail(state, refreshHud, view) {
     // 生命
     const vr = M['endless:#vitals'];
     if (g.life.soul || g.life.critical) {
-      roundRect(ctx, map.x(vr.x), map.y(vr.y), map.len(vr.w), map.len(vr.h), map.len(12));
+      roundRect(ctx, map.x(vr.x), map.y(vr.y), map.w(vr.w), map.h(vr.h), map.len(12));
       ctx.fillStyle = 'rgba(128,41,70,0.78)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(255,137,144,0.9)';
       ctx.lineWidth = map.len(1.8);
       ctx.stroke();
     } else if (g.life.hurt) {
-      roundRect(ctx, map.x(vr.x), map.y(vr.y), map.len(vr.w), map.len(vr.h), map.len(12));
+      roundRect(ctx, map.x(vr.x), map.y(vr.y), map.w(vr.w), map.h(vr.h), map.len(12));
       ctx.fillStyle = 'rgba(165,30,50,0.72)';
       ctx.fill();
     }
@@ -1189,7 +1189,7 @@ export async function createDetail(state, refreshHud, view) {
     const startX = div.x + (div.w - total) / 2;
     for (let i = 0; i < maxHp; i++) {
       const img = i < g.life.hp ? ICON.heart : ICON.heartSpent;
-      ctx.drawImage(img, map.x(startX + i * cell), map.y(div.y + div.h / 2 - cell / 2), map.len(cell), map.len(cell));
+      ctx.drawImage(img, map.x(startX + i * cell), map.y(div.y + div.h / 2 - cell / 2), map.w(cell), map.h(cell));
     }
     const vs = M['endless:#vitals span'];
     drawStyled(ctx, map, vitalStatus(g), { x: vr.x + 4, y: vs.y, w: vr.w - 8, h: vs.h }, {
@@ -1214,7 +1214,7 @@ export async function createDetail(state, refreshHud, view) {
         w: bagClip.width,
         h: bagClip.height,
       };
-      ctx.drawImage(UI.bagEnabled, map.x(target.x), map.y(target.y), map.len(target.w), map.len(target.h));
+      ctx.drawImage(UI.bagEnabled, map.x(target.x), map.y(target.y), map.w(target.w), map.h(target.h));
       const icon = emblemImage(id);
       const isize = 23.2;
       drawStyled(ctx, map, relics[id][0], { x: br.x + br.w * 0.34, y: br.y, w: br.w * 0.62, h: br.h }, {
@@ -1225,7 +1225,7 @@ export async function createDetail(state, refreshHud, view) {
         color: '#ffe086',
         maxWidth: br.w * 0.55,
       });
-      ctx.drawImage(icon, map.x(br.x + br.w * 0.12), map.y(br.y + (br.h - isize) / 2), map.len(isize), map.len(isize));
+      ctx.drawImage(icon, map.x(br.x + br.w * 0.12), map.y(br.y + (br.h - isize) / 2), map.w(isize), map.h(isize));
       hitDesign('relic' + i, map, br);
     }
     // 狂热
@@ -1270,7 +1270,7 @@ export async function createDetail(state, refreshHud, view) {
     ctx.fill();
     const rIcon = emblemImage(g.core);
     const rIconSize = iconSize * 0.68;
-    ctx.drawImage(rIcon, map.x(rageStart + r - rIconSize / 2), map.y(cy - rIconSize / 2), map.len(rIconSize), map.len(rIconSize));
+    ctx.drawImage(rIcon, map.x(rageStart + r - rIconSize / 2), map.y(cy - rIconSize / 2), map.w(rIconSize), map.h(rIconSize));
     drawStyled(ctx, map, rageText, { x: rageStart + iconSize + gap, y: cy - 9.5, w: textW + 4, h: 19 }, {
       size: 13.65,
       align: 'left',
@@ -1478,8 +1478,13 @@ export async function createDetail(state, refreshHud, view) {
     const rogue = g.mode === 'rogue';
     const hudImage = rogue ? UI.endlessHud : UI.classicHud;
     drawFull(ctx, map, hudImage);
-    ctrl.boardRect = map.rect(M[rogue ? 'endless:#board .masonry' : 'classic:#board .masonry']);
-    ctrl.innerRect = map.rect(M[rogue ? 'endless:#board' : 'classic:#board']);
+    const boardBase = map.rect(M[rogue ? 'endless:#board' : 'classic:#board']);
+    const side = boardBase.w;
+    const cx = boardBase.x + boardBase.w / 2;
+    const cy = boardBase.y + boardBase.h / 2;
+    ctrl.innerRect = { x: cx - side / 2, y: cy - side / 2, w: side, h: side };
+    const frameSide = side * (380.234 / 351);
+    ctrl.boardRect = { x: cx - frameSide / 2, y: cy - frameSide / 2, w: frameSide, h: frameSide };
     drawHeaderHud(ctx, map, g, rogue);
     if (rogue) drawEndlessPanels(ctx, map, g);
     else {
@@ -1562,16 +1567,16 @@ export async function createDetail(state, refreshHud, view) {
       const medalClip = { x: ox + 2.09, y: oy + 57.91, w: 74.19, h: 74.19 };
       const medalImg = UI['medal' + tint.charAt(0).toUpperCase() + tint.slice(1)];
       if (medalImg) {
-        ctx.drawImage(medalImg, map.x(medalClip.x), map.y(medalClip.y), map.len(medalClip.w), map.len(medalClip.h));
+        ctx.drawImage(medalImg, map.x(medalClip.x), map.y(medalClip.y), map.w(medalClip.w), map.h(medalClip.h));
       }
       const mainKey = card.gift ? 'crown' : card.life ? 'heart' : card.school;
       const mainIcon = emblemImage(mainKey);
       const iconSize = 43;
-      ctx.drawImage(mainIcon, map.x(medalRect.x + (medalRect.w - iconSize) / 2), map.y(medalRect.y + (medalRect.h - iconSize) / 2), map.len(iconSize), map.len(iconSize));
+      ctx.drawImage(mainIcon, map.x(medalRect.x + (medalRect.w - iconSize) / 2), map.y(medalRect.y + (medalRect.h - iconSize) / 2), map.w(iconSize), map.h(iconSize));
       if (card.pair) {
         const second = emblemImage(card.pair[1]);
         const s2 = 34;
-        ctx.drawImage(second, map.x(medalRect.x + medalRect.w * 0.63), map.y(medalRect.y + medalRect.h * 0.63), map.len(s2), map.len(s2));
+        ctx.drawImage(second, map.x(medalRect.x + medalRect.w * 0.63), map.y(medalRect.y + medalRect.h * 0.63), map.w(s2), map.h(s2));
       }
       const colX = ox + 78.2;
       const colW = 222.06;
@@ -1631,7 +1636,7 @@ export async function createDetail(state, refreshHud, view) {
             : partner
               ? '可融合 · ' + partner.name
               : '新技能';
-      roundRect(ctx, map.x(colX), map.y(oy + 142.5), map.len(colW), map.len(26.16), map.len(13));
+      roundRect(ctx, map.x(colX), map.y(oy + 142.5), map.w(colW), map.h(26.16), map.len(13));
       ctx.fillStyle = 'rgba(8,19,31,0.61)';
       ctx.fill();
       drawStyled(ctx, map, extra, { x: colX, y: oy + 142.5, w: colW, h: 26.16 }, {
@@ -1744,7 +1749,7 @@ export async function createDetail(state, refreshHud, view) {
       const rowH = Math.min(42, (listBottom - top) / Math.max(1, entries.length));
       entries.forEach((entry, i) => {
         const y = top + i * rowH;
-        roundRect(ctx, map.x(left), map.y(y), map.len(width), map.len(rowH - 6), map.len(11));
+        roundRect(ctx, map.x(left), map.y(y), map.w(width), map.h(rowH - 6), map.len(11));
         ctx.fillStyle = '#132f43';
         ctx.fill();
         drawStyled(ctx, map, String(i + 1), { x: left + 8, y: y, w: 22, h: rowH - 6 }, {
