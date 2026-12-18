@@ -45,12 +45,12 @@ export function createBoard(assets) {
     const material = new T.MeshBasicMaterial({
       map: texture,
       transparent: true,
-      depthTest: false,
+      depthTest: true,
       depthWrite: false,
     });
     overlayMesh = new T.Mesh(new T.PlaneGeometry(N, N), material);
-    overlayMesh.position.set((N - 1) / 2, -(N - 1) / 2, 1.2);
-    overlayMesh.renderOrder = 10;
+    overlayMesh.position.set((N - 1) / 2, -(N - 1) / 2, -1.5);
+    overlayMesh.renderOrder = -1;
     scene.add(overlayMesh);
   }
 

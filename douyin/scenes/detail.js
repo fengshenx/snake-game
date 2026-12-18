@@ -140,10 +140,11 @@ export async function createDetail(state, refreshHud, view) {
   };
   const board = createBoard(assets);
   const spellCanvas = document.createElement('canvas');
-  spellCanvas.width = spellCanvas.height = 512;
+  spellCanvas.width = spellCanvas.height = 480;
   const spellContext = spellCanvas.getContext('2d');
   const paintSpells = overlay(spellContext, spellCanvas);
   const spellTexture = new T.CanvasTexture(spellCanvas);
+  spellTexture.colorSpace = T.SRGBColorSpace;
   spellTexture.minFilter = T.LinearFilter;
   spellTexture.generateMipmaps = false;
   board.attachOverlay(spellTexture);
@@ -221,6 +222,7 @@ export async function createDetail(state, refreshHud, view) {
     hudSeen: 0,
     hudWasLive: false,
     boardRect: null,
+    shakeRect: null,
     innerRect: null,
     swipeRect: null,
     over: null,
@@ -550,13 +552,18 @@ export async function createDetail(state, refreshHud, view) {
         if (this.hudWasLive && !live) refreshHud(true);
         this.hudWasLive = live;
         board.update(g, performance.now());
+        const shake = fx.shakeOffset();
+        this.shakeRect = this.boardRect && (shake.x || shake.y)
+          ? { ...this.boardRect, x: this.boardRect.x + shake.x, y: this.boardRect.y + shake.y }
+          : null;
         if (g.mode === 'rogue') {
           if (paintSpells(g)) spellTexture.needsUpdate = true;
         }
       } else {
         this.hudWasLive = false;
+        this.shakeRect = null;
       }
-      fx.update(Math.max(0, elapsed) * 1000);
+      fx.tick(Math.max(0, elapsed) * 1000);
     },
 
     hitAt(point) {
@@ -982,6 +989,28 @@ export async function createDetail(state, refreshHud, view) {
                   : '生命 ' + l.hp + '/' + l.max;
   }
 
+  function bumpScale(g, id) {
+    const at = g?.hudBumps?.[id];
+    if (!at) return 1;
+    const age = performance.now() - at;
+    if (age < 0 || age > 230) return 1;
+    const t = age / 230;
+    return t < 0.5 ? 1 + 0.34 * (t / 0.5) : 1.34 - 0.34 * ((t - 0.5) / 0.5);
+  }
+
+  function scaledAt(ctx, map, cx, cy, scale, fn) {
+    if (scale === 1) {
+      fn();
+      return;
+    }
+    ctx.save();
+    ctx.translate(map.x(cx), map.y(cy));
+    ctx.scale(scale, scale);
+    ctx.translate(-map.x(cx), -map.y(cy));
+    fn();
+    ctx.restore();
+  }
+
   function effectActive(g, type) {
     const fx = g.effects || {};
     if (type === 'magnet' || type === 'axe') {
@@ -999,16 +1028,18 @@ export async function createDetail(state, refreshHud, view) {
     const scoreMeasure = measureDesign(ctx, map, scoreText, 22.23, 'header') * 0.86;
     const pointsW = Math.max(14.06, scoreMeasure);
     const scoreY = pointsRect.y + pointsRect.h / 2;
-    drawStyled(ctx, map, scoreText, { x: growth.x + padX, y: pointsRect.y, w: pointsW, h: pointsRect.h }, {
-      size: 22.23,
-      align: 'left',
-      family: 'header',
-      color: '#ffca4a',
-      stroke: '#0c110f',
-      strokeWidth: 3.401,
-      shadow: '#0c110f',
-      shadowY: 1.778,
-      scaleX: 0.86,
+    scaledAt(ctx, map, growth.x + padX + pointsW / 2, scoreY, bumpScale(g, 'score'), () => {
+      drawStyled(ctx, map, scoreText, { x: growth.x + padX, y: pointsRect.y, w: pointsW, h: pointsRect.h }, {
+        size: 22.23,
+        align: 'left',
+        family: 'header',
+        color: '#ffca4a',
+        stroke: '#0c110f',
+        strokeWidth: 3.401,
+        shadow: '#0c110f',
+        shadowY: 1.778,
+        scaleX: 0.86,
+      });
     });
     const trackX = growth.x + padX + pointsW + gap;
     const trackW = growth.w - padX * 2 - pointsW - gap;
@@ -1113,27 +1144,42 @@ export async function createDetail(state, refreshHud, view) {
     const slotsList = M[g.mode === 'rogue' ? 'endless:slots' : 'classic:slots'];
     const now = performance.now();
     for (const slot of slotsList) {
-      if (!effectActive(g, slot.type)) continue;
+      if (!effectActive(g, slot.type)) {
+        if (g._slotSeen) delete g._slotSeen[slot.type];
+        continue;
+      }
       const img = UI['slot' + slot.type.charAt(0).toUpperCase() + slot.type.slice(1)];
       if (!img) continue;
       const activePad = 16;
       let bump = 1;
-      const bumpAt = fx.slotBumps?.[slot.type];
-      if (bumpAt !== undefined) {
-        const age = now - bumpAt;
-        if (age >= 380) delete fx.slotBumps[slot.type];
+      let lift = 0;
+      const bumpInfo = fx.slotBumps?.[slot.type];
+      if (bumpInfo !== undefined) {
+        const age = now - bumpInfo.at;
+        if (age >= bumpInfo.duration) delete fx.slotBumps[slot.type];
         else if (age >= 0) {
-          const p = age / 380;
-          bump = p < 0.4 ? 1 + 0.3 * (p / 0.4) : 1.3 - 0.3 * ((p - 0.4) / 0.6);
+          const p = age / bumpInfo.duration;
+          const amount = bumpInfo.peak - 1;
+          bump = p < 0.4 ? 1 + amount * (p / 0.4) : bumpInfo.peak - amount * ((p - 0.4) / 0.6);
         }
+      }
+      g._slotSeen ||= {};
+      if (!g._slotSeen[slot.type]) g._slotSeen[slot.type] = now;
+      const actAge = now - g._slotSeen[slot.type];
+      if (actAge < 380) {
+        const raw = actAge / 380;
+        const p = 1 - Math.pow(1 - raw, 3);
+        const peak = p < 0.5 ? p / 0.5 : 1 - (p - 0.5) / 0.5;
+        bump *= 1 + 0.22 * peak;
+        lift = -5 * peak;
       }
       const dx = map.x(slot.x - activePad);
       const dy = map.y(slot.y - activePad);
       const dw = map.w(slot.w + activePad * 2);
       const dh = map.h(slot.h + activePad * 2);
-      if (bump !== 1) {
+      if (bump !== 1 || lift !== 0) {
         ctx.save();
-        ctx.translate(dx + dw / 2, dy + dh / 2);
+        ctx.translate(dx + dw / 2, dy + dh / 2 + lift);
         ctx.scale(bump, bump);
         ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
         ctx.restore();
@@ -1165,31 +1211,51 @@ export async function createDetail(state, refreshHud, view) {
     }
     const chainRect = M[g.mode === 'rogue' ? 'endless:#chain' : 'classic:#chain'];
     const remain = g.combo ? Math.max(0, Math.min(1, g.comboTimer / g.comboWindow())) : 0;
-    if (remain > 0.01) {
-      const innerH = chainRect.h - 8;
-      const innerW = (chainRect.w - 8) * remain;
-      const x = chainRect.x + 4;
-      const y = chainRect.y + 4;
-      roundRect(ctx, map.x(x), map.y(y), map.w(innerW), map.h(innerH), map.len(innerH / 2));
-      ctx.fillStyle = '#40a62c';
-      ctx.fill();
-      roundRect(ctx, map.x(x), map.y(y), map.w(innerW), map.h(innerH * 0.5), map.len(innerH / 2));
-      ctx.fillStyle = '#b0ee64';
+    const chainInset = chainRect.h * 0.08;
+    if (remain > 0.001) {
+      const innerH = chainRect.h - chainInset * 2;
+      const innerW = (chainRect.w - chainInset * 2) * remain;
+      const x = map.x(chainRect.x + chainInset);
+      const y = map.y(chainRect.y + chainInset);
+      const w = map.w(innerW);
+      const h = map.h(innerH);
+      roundRect(ctx, x, y, w, h, map.len(innerH / 2));
+      const grad = ctx.createLinearGradient(0, y, 0, y + h);
+      grad.addColorStop(0, '#b0ee64');
+      grad.addColorStop(1, '#40a62c');
+      ctx.fillStyle = grad;
       ctx.fill();
     }
+    {
+      const fontEm = 22.23;
+      const border = 0.105 * fontEm;
+      const knobW = 1.77 * fontEm;
+      const knobH = 1.65 * fontEm;
+      const kx = chainRect.x + border - 0.86 * fontEm;
+      const ky = chainRect.y + border - 0.36 * fontEm;
+      ctx.drawImage(
+        ICON.chainKnob,
+        map.x(kx - 6),
+        map.y(ky - 6),
+        map.w(knobW + 12),
+        map.h(knobH + 12),
+      );
+    }
     const combo = M[g.mode === 'rogue' ? 'endless:#combo' : 'classic:#combo'];
-    drawStyled(ctx, map, '连击 ×' + (g.combo || 0), {
-      x: combo.x - 10,
-      y: combo.y,
-      w: combo.w + 20,
-      h: combo.h,
-    }, {
-      size: 13,
-      align: 'center',
-      family: 'header',
-      color: '#fffefa',
-      stroke: '#0c110f',
-      strokeWidth: 2.4,
+    scaledAt(ctx, map, combo.x + combo.w / 2, combo.y + combo.h / 2, bumpScale(g, 'combo'), () => {
+      drawStyled(ctx, map, '连击 ×' + (g.combo || 0), {
+        x: combo.x - 10,
+        y: combo.y,
+        w: combo.w + 20,
+        h: combo.h,
+      }, {
+        size: 13,
+        align: 'center',
+        family: 'header',
+        color: '#fffefa',
+        stroke: '#0c110f',
+        strokeWidth: 2.4,
+      });
     });
   }
 
@@ -1250,9 +1316,38 @@ export async function createDetail(state, refreshHud, view) {
     const maxHp = g.life.max;
     const total = maxHp * cell;
     const startX = div.x + (div.w - total) / 2;
+    const heartPhase = (performance.now() % 1050) / 1050;
+    const pulseKeys = [
+      [0, 1], [0.11, 1.22], [0.26, 1], [0.35, 1.22], [0.47, 1], [1, 1],
+    ];
+    let heartScale = 1;
+    if (g.life.critical) {
+      for (let k = 1; k < pulseKeys.length; k++) {
+        if (heartPhase <= pulseKeys[k][0]) {
+          const [t0, v0] = pulseKeys[k - 1];
+          const [t1, v1] = pulseKeys[k];
+          heartScale = v0 + ((heartPhase - t0) / Math.max(0.0001, t1 - t0)) * (v1 - v0);
+          break;
+        }
+      }
+    }
     for (let i = 0; i < maxHp; i++) {
-      const img = i < g.life.hp ? ICON.heart : ICON.heartSpent;
-      ctx.drawImage(img, map.x(startX + i * cell), map.y(div.y + div.h / 2 - cell / 2), map.w(cell), map.h(cell));
+      const alive = i < g.life.hp;
+      const img = alive ? ICON.heart : ICON.heartSpent;
+      const sc = alive ? heartScale : 1;
+      const hw = map.w(cell);
+      const hh = map.h(cell);
+      const hx = map.x(startX + i * cell) + hw / 2;
+      const hy = map.y(div.y + div.h / 2);
+      if (sc !== 1) {
+        ctx.save();
+        ctx.translate(hx, hy);
+        ctx.scale(sc, sc);
+        ctx.drawImage(img, -hw / 2, -hh / 2, hw, hh);
+        ctx.restore();
+      } else {
+        ctx.drawImage(img, hx - hw / 2, hy - hh / 2, hw, hh);
+      }
     }
     const vs = M['endless:#vitals span'];
     drawStyled(ctx, map, vitalStatus(g), { x: vr.x + 4, y: vs.y, w: vr.w - 8, h: vs.h }, {
@@ -1345,6 +1440,17 @@ export async function createDetail(state, refreshHud, view) {
       shadowY: 1.23,
       maxWidth: rr.w - (rageStart - rr.x) - iconSize - gap - 4,
     });
+    if (g.frenzy) {
+      ctx.save();
+      roundRect(ctx, map.x(rr.x - 3), map.y(rr.y - 3), map.w(rr.w + 6), map.h(rr.h + 6), map.len(16));
+      ctx.strokeStyle = school.color;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = map.len(2.5);
+      ctx.shadowColor = school.color;
+      ctx.shadowBlur = map.len(16);
+      ctx.stroke();
+      ctx.restore();
+    }
     hitDesign('rage', map, rr);
     // 遭遇 / 提示
     if (g.noticeT > 0 && g.notice) {
@@ -1402,23 +1508,170 @@ export async function createDetail(state, refreshHud, view) {
       if (p.delay > 0) continue;
       const t = Math.min(1, p.age / p.life);
       if (p.kind === 'ring') {
-        const radius = cell * (0.6 + t * p.size * 1.5);
+        let scale, alpha;
+        if (t < 0.13) {
+          const f = t / 0.13;
+          scale = 0.45 + 0.55 * f;
+          alpha = f;
+        } else {
+          const f = (t - 0.13) / 0.87;
+          scale = 1 + (p.size - 1) * f;
+          alpha = 1 - f;
+        }
+        const radius = cell * 0.6 * scale;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, alpha);
         ctx.beginPath();
         ctx.arc(px(p.x), py(p.y), radius, 0, Math.PI * 2);
         ctx.strokeStyle = p.color;
-        ctx.globalAlpha = Math.max(0, 1 - t);
-        ctx.lineWidth = Math.max(2, cell * 0.18);
+        ctx.lineWidth = Math.max(1.1, cell * 0.08);
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = cell * 0.24;
         ctx.stroke();
+        ctx.restore();
       } else if (p.kind === 'burst') {
-        ctx.globalAlpha = Math.max(0, 1 - t);
         for (let i = 0; i < 10; i++) {
           const a = (i * Math.PI) / 5 + 0.12;
-          const r = cell * (0.5 + t * (1.3 + (i % 3) * 0.35));
-          ctx.beginPath();
-          ctx.arc(px(p.x) + Math.cos(a) * r, py(p.y) + Math.sin(a) * r + t * t * cell * 0.8, Math.max(1.5, cell * 0.13 * (1 - t)), 0, Math.PI * 2);
+          const r = cell * (1.2 + ((i * 37) % 7) * 0.105);
+          const x = px(p.x) + Math.cos(a) * r * (0.15 + t * 0.9);
+          const y = py(p.y) + Math.sin(a) * r * (0.15 + t * 0.9) + t * t * cell * 0.62;
+          const scale = t < 0.22 ? 0.2 + (t / 0.22) * 0.95 : t < 0.55 ? 1.15 : 1.15 - 0.85 * ((t - 0.55) / 0.45);
+          ctx.save();
+          ctx.globalAlpha = t < 0.22 ? t / 0.22 : t > 0.78 ? Math.max(0, 1 - (t - 0.78) / 0.22) : 1;
+          ctx.translate(x, y);
+          ctx.rotate(t * ((i % 2 ? 1 : -1) * 1.6));
+          ctx.scale(scale, scale);
           ctx.fillStyle = p.colors[i % p.colors.length];
-          ctx.fill();
+          if (i % 3 === 1) {
+            const r2 = cell * 0.3;
+            ctx.beginPath();
+            for (let k = 0; k < 8; k++) {
+              const ang = (k * Math.PI) / 4;
+              const rr = k % 2 ? r2 * 0.36 : r2;
+              if (!k) ctx.moveTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
+              else ctx.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
+            }
+            ctx.closePath();
+            ctx.fill();
+          } else {
+            ctx.beginPath();
+            ctx.ellipse(0, 0, cell * 0.126, cell * 0.1775, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
         }
+      } else if (p.kind === 'slash') {
+        const f = t;
+        const rot = f < 0.38 ? -85 + 95 * (f / 0.38) : 10 + 52 * ((f - 0.38) / 0.62);
+        const scale = f < 0.38 ? 0.4 + 0.6 * (f / 0.38) : 1 + 0.2 * ((f - 0.38) / 0.62);
+        ctx.save();
+        ctx.translate(px(p.x), py(p.y));
+        ctx.rotate((rot * Math.PI) / 180);
+        ctx.scale(scale, scale);
+        ctx.globalAlpha = f < 0.38 ? f / 0.38 : Math.max(0, 1 - (f - 0.38) / 0.62);
+        ctx.beginPath();
+        ctx.arc(0, 0, cell * 1.42, -0.98, 0.62);
+        ctx.strokeStyle = '#fff9c2';
+        ctx.lineWidth = cell * 0.336;
+        ctx.lineCap = 'butt';
+        ctx.shadowColor = '#ffb619';
+        ctx.shadowBlur = cell * 0.12;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, cell * (1.42 - 0.15), -0.86, 0.5);
+        ctx.strokeStyle = '#ffb619';
+        ctx.lineWidth = cell * 0.156;
+        ctx.shadowBlur = 0;
+        ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'axe') {
+        let ox, oy, rot, scale, alpha;
+        if (t < 0.307) {
+          const f = t / 0.307;
+          ox = -0.96 + 0.36 * f;
+          oy = -1.68 + 1.272 * f;
+          rot = -106 + 154 * f;
+          scale = 1;
+          alpha = 0.35 + 0.65 * f;
+        } else if (t < 0.59) {
+          const f = (t - 0.307) / 0.283;
+          ox = -0.6 - 0.12 * f;
+          oy = -0.408 - 0.168 * f;
+          rot = 48 - 22 * f;
+          scale = 1;
+          alpha = 1;
+        } else {
+          const f = (t - 0.59) / 0.41;
+          ox = -0.72 - 0.24 * f;
+          oy = -0.576 - 0.216 * f;
+          rot = 26 - 16 * f;
+          scale = 1 - 0.35 * f;
+          alpha = 1 - f;
+        }
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, alpha);
+        ctx.translate(px(p.x) + ox * cell, py(p.y) + oy * cell);
+        ctx.rotate((rot * Math.PI) / 180);
+        ctx.scale(scale, scale);
+        const size = cell * 2.4;
+        ctx.drawImage(ICON.axe, -size / 2, -size / 2, size, size);
+        ctx.restore();
+      } else if (p.kind === 'chip') {
+        const side = p.side || 1;
+        let ox, oy, rot, scale, alpha;
+        if (t < 0.36) {
+          const f = t / 0.36;
+          ox = side * 1.128 * f;
+          oy = -0.348 * f;
+          rot = side * 37 * f;
+          scale = 1 + 0.45 * f;
+          alpha = 1;
+        } else {
+          const f = (t - 0.36) / 0.64;
+          ox = side * (1.128 + 0.912 * f);
+          oy = -0.348 + 1.548 * f;
+          rot = side * (37 + 73 * f);
+          scale = 1.45 - f;
+          alpha = 1 - f;
+        }
+        const icon = side < 0 ? ICON.stoneLeft : ICON.stoneRight;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, alpha);
+        ctx.translate(px(p.x) + ox * cell, py(p.y) + oy * cell);
+        ctx.rotate((rot * Math.PI) / 180);
+        ctx.scale(scale, scale);
+        const size = cell * 1.33;
+        ctx.drawImage(icon, -size / 2, -size / 2, size, size);
+        ctx.restore();
+      } else if (p.kind === 'impact') {
+        const grow = t < 0.18 ? t / 0.18 : 1 - 0.7 * ((t - 0.18) / 0.82);
+        const fade = t < 0.18 ? 1 : Math.max(0, 1 - (t - 0.18) / 0.82);
+        const size = cell * 2.88 * grow;
+        const cx = px(p.x) - size / 2;
+        const cy = py(p.y) - size / 2;
+        const star = [
+          [0, 48], [32, 41], [16, 9], [43, 35], [55, 0], [60, 32], [98, 12],
+          [70, 44], [100, 59], [65, 60], [78, 98], [50, 70], [20, 100], [34, 64],
+        ];
+        ctx.save();
+        ctx.globalAlpha = fade;
+        ctx.beginPath();
+        star.forEach(([sx, sy], k) => {
+          const x = cx + (sx / 100) * size;
+          const y = cy + (sy / 100) * size;
+          if (!k) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.closePath();
+        const grad = ctx.createRadialGradient(cx + size / 2, cy + size / 2, 0, cx + size / 2, cy + size / 2, Math.max(1, size / 2));
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.15, '#ffffff');
+        grad.addColorStop(0.32, '#fff8a0');
+        grad.addColorStop(0.58, '#ffac0d');
+        grad.addColorStop(1, '#ffac0d');
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.restore();
       } else if (p.kind === 'smash') {
         ctx.globalAlpha = Math.max(0, 1 - t);
         ctx.strokeStyle = '#fff2b0';
@@ -1466,9 +1719,9 @@ export async function createDetail(state, refreshHud, view) {
         ctx.save();
         ctx.globalAlpha = Math.max(0, 1 - u) * 0.9;
         ctx.strokeStyle = '#e3ffff';
-        ctx.lineWidth = Math.max(2, cell * 0.2);
+        ctx.lineWidth = cell * 0.552;
         ctx.shadowColor = '#67fbff';
-        ctx.shadowBlur = cell * 0.55;
+        ctx.shadowBlur = cell * 0.25;
         ctx.beginPath();
         ctx.moveTo(hx, hy);
         const mx = sx + (dx * 0.5 - dy * 0.22) * cell;
@@ -1517,27 +1770,57 @@ export async function createDetail(state, refreshHud, view) {
     for (const p of fx.particles) {
       if (p.kind !== 'text' || p.delay > 0) continue;
       const t = Math.min(1, p.age / p.life);
-      const size = Math.max(10, cell * (p.score ? 1.15 : 0.86));
-      ctx.globalAlpha = t > 0.72 ? Math.max(0, 1 - (t - 0.72) / 0.28) : 1;
-      const rise = (p.y < 5 ? 1 : -1) * t * cell * 1.75;
+      const size = Math.max(10, cell * (p.score ? 1.284 : 0.912));
+      ctx.globalAlpha = (t < 0.14 ? t / 0.14 : 1) * (t > 0.72 ? Math.max(0, 1 - (t - 0.72) / 0.28) : 1);
+      const riseCqw =
+        t < 0.14
+          ? 2 + 4.4 * (t / 0.14)
+          : t < 0.27
+            ? 6.4 + 1.6 * ((t - 0.14) / 0.13)
+            : t < 0.72
+              ? 8 + 3 * ((t - 0.27) / 0.45)
+              : 11 + 4 * ((t - 0.72) / 0.28);
+      const rise = (p.y < 5 ? 1 : -1) * riseCqw * 0.24 * cell;
       const x = px(p.x);
       const y = py(p.y) + rise;
+      const pop =
+        t < 0.14
+          ? 0.3 + 0.87 * (t / 0.14)
+          : t < 0.27
+            ? 1.17 - 0.17 * ((t - 0.14) / 0.13)
+            : t < 0.72
+              ? 1
+              : 1 - 0.1 * ((t - 0.72) / 0.28);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(pop, pop);
       ctx.font = fontOf(size, 900);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
-      ctx.lineWidth = Math.max(2, size * 0.2);
+      ctx.lineWidth = Math.max(2, size * (p.score ? 0.15 : 0.18));
       ctx.strokeStyle = '#351906';
-      ctx.strokeText(p.text, x, y, rect.w * 0.8);
+      ctx.shadowColor = '#713c1c';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = size * 0.12;
+      ctx.strokeText(p.text, 0, 0, rect.w * 0.8);
       ctx.fillStyle = p.color;
-      ctx.fillText(p.text, x, y, rect.w * 0.8);
+      ctx.shadowColor = '#321402';
+      ctx.shadowBlur = size * 0.06;
+      ctx.shadowOffsetY = size * 0.16;
+      ctx.fillText(p.text, 0, 0, rect.w * 0.8);
       if (p.detail) {
         ctx.font = fontOf(size * 0.58, 700);
-        ctx.lineWidth = Math.max(2, size * 0.14);
-        ctx.strokeText(p.detail, x, y + size * 0.85, rect.w * 0.8);
+        ctx.lineWidth = Math.max(2, size * 0.21 * 0.58);
+        ctx.strokeStyle = '#351906';
+        ctx.shadowColor = '#713c1c';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = size * 0.58 * 0.12;
+        ctx.strokeText(p.detail, 0, size * 0.85, rect.w * 0.8);
         ctx.fillStyle = '#ffffff';
-        ctx.fillText(p.detail, x, y + size * 0.85, rect.w * 0.8);
+        ctx.fillText(p.detail, 0, size * 0.85, rect.w * 0.8);
       }
+      ctx.restore();
     }
     ctx.globalAlpha = 1;
     ctx.restore();
@@ -1625,6 +1908,31 @@ export async function createDetail(state, refreshHud, view) {
     const rogue = g.mode === 'rogue';
     const hudImage = rogue ? UI.endlessHud : UI.classicHud;
     drawFull(ctx, map, hudImage);
+    if (rogue && g.life && (g.life.soul || g.life.hurt || g.life.critical)) {
+      const W = layout.width;
+      const H = layout.height;
+      const vmin = Math.min(W, H) / 100;
+      const strong = g.life.soul
+        ? { color: '110,61,239', alpha: 0.81, blur: 17, spread: 3 }
+        : g.life.hurt
+          ? { color: '255,48,74', alpha: 0.73, blur: 14, spread: 2 }
+          : { color: '229,39,69', alpha: 0.79, blur: 8, spread: 1 };
+      const reach = (strong.blur + strong.spread) * vmin;
+      const edges = [
+        { x: 0, y: 0, w: W, h: reach, gx0: 0, gy0: 0, gx1: 0, gy1: reach },
+        { x: 0, y: H - reach, w: W, h: reach, gx0: 0, gy0: H, gx1: 0, gy1: H - reach },
+        { x: 0, y: 0, w: reach, h: H, gx0: 0, gy0: 0, gx1: reach, gy1: 0 },
+        { x: W - reach, y: 0, w: reach, h: H, gx0: W, gy0: 0, gx1: W - reach, gy1: 0 },
+      ];
+      for (const e of edges) {
+        const grad = ctx.createLinearGradient(e.gx0, e.gy0, e.gx1, e.gy1);
+        grad.addColorStop(0, `rgba(${strong.color},${strong.alpha})`);
+        grad.addColorStop(0.55, `rgba(${strong.color},${strong.alpha * 0.42})`);
+        grad.addColorStop(1, `rgba(${strong.color},0)`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(e.x, e.y, e.w, e.h);
+      }
+    }
     const boardBase = map.rect(M[rogue ? 'endless:#board' : 'classic:#board']);
     const side = 351;
     const cx = layout.width / 2;
@@ -1637,6 +1945,20 @@ export async function createDetail(state, refreshHud, view) {
     ctrl.innerRect = { x: cx - side / 2, y: cy - side / 2, w: side, h: side };
     const frameSide = side * (380.234 / 351);
     ctrl.boardRect = { x: cx - frameSide / 2, y: cy - frameSide / 2, w: frameSide, h: frameSide };
+    if (rogue && g.frenzy) {
+      ctx.save();
+      roundRect(ctx, ctrl.innerRect.x, ctrl.innerRect.y, ctrl.innerRect.w, ctrl.innerRect.h, map.len(8));
+      ctx.strokeStyle = 'rgba(255,188,54,0.55)';
+      ctx.lineWidth = map.len(6);
+      ctx.shadowColor = '#ffbc36';
+      ctx.shadowBlur = map.len(42);
+      ctx.stroke();
+      ctx.shadowBlur = map.len(24);
+      ctx.strokeStyle = '#ffbc36';
+      ctx.lineWidth = map.len(2);
+      ctx.stroke();
+      ctx.restore();
+    }
     ctrl.swipeRect = {
       x: Math.max(ctrl.innerRect.x, layout.box.left),
       y: Math.max(ctrl.innerRect.y, layout.box.top),
@@ -1657,6 +1979,7 @@ export async function createDetail(state, refreshHud, view) {
   ctrl.drawPaused = function drawPaused(ctx, layout) {
     const map = dialogMap(layout);
     ctrl.scale = map.k;
+    if (ctrl.innerRect) drawFx(ctx, ctrl.innerRect);
     drawOverlay(ctx, layout, 0.68);
     const panel = drawDialogPanel(ctx, map, 'short');
     const title = ctrl.game?.life ? '游戏暂停 · ' + clockText(ctrl.game.elapsed) : '游戏暂停';
@@ -1675,6 +1998,7 @@ export async function createDetail(state, refreshHud, view) {
   ctrl.drawDraftPause = function drawDraftPause(ctx, layout) {
     const map = dialogMap(layout);
     ctrl.scale = map.k;
+    if (ctrl.innerRect) drawFx(ctx, ctrl.innerRect);
     drawOverlay(ctx, layout, 0.68);
     const panel = drawDialogPanel(ctx, map, 'short');
     drawDialogTitle(ctx, map, panel, '游戏暂停 · ' + clockText(ctrl.game?.elapsed || 0), { size: 26 });
@@ -1828,6 +2152,7 @@ export async function createDetail(state, refreshHud, view) {
     if (!g) return;
     const map = dialogMap(layout);
     ctrl.scale = map.k;
+    if (ctrl.innerRect) drawFx(ctx, ctrl.innerRect);
     drawOverlay(ctx, layout, 0.68);
 
     const entries = (g.options || []).slice(0, 3);

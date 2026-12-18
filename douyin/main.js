@@ -292,7 +292,7 @@ function frame(now) {
   const boardLive = !!(active && activeName === wanted && active.boardLive?.());
   if (painted || backgroundChanged || boardLive) {
     view.render({
-      boardRect: active?.boardRect || null,
+      boardRect: active?.shakeRect || active?.boardRect || null,
       boardVisible,
     });
   }

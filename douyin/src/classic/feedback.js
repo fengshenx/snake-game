@@ -29,8 +29,9 @@ export function makeHud(g) {
       g.hudTick = (g.hudTick || 0) + 1;
     },
     bump(id) {
-      g.hudBump = id;
-      g.hudBumpAt = performance.now();
+      if (id === 'equip') return;
+      g.hudBumps ||= {};
+      g.hudBumps[id] = performance.now();
     },
   };
 }

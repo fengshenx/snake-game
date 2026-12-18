@@ -71,6 +71,9 @@ const ICON_FILES = {
   golden: 'ui/icons/golden.png',
   cup: 'ui/icons/cup.png',
   stone: 'ui/icons/stone.png',
+  stoneLeft: 'ui/icons/stone-left.png',
+  stoneRight: 'ui/icons/stone-right.png',
+  chainKnob: 'ui/icons/chain-knob.png',
 };
 
 export async function loadUiSkin() {

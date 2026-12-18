@@ -336,11 +336,11 @@ export function overlay(ctx, surface) {
     lastRound;
   return (g) => {
     const t = g.elapsed;
-    const size = 512;
+    const size = 480;
     if (g === lastRound && surface.width === size && g.elapsed - lastPaint < 0.032) return false;
     lastRound = g;
     lastPaint = g.elapsed;
-    if (surface.width !== size) surface.width = canvas.height = size;
+    if (surface.width !== size) surface.width = surface.height = size;
     const unit = size / N;
     ctx.setTransform(unit, 0, 0, unit, unit / 2, unit / 2);
     ctx.clearRect(-0.5, -0.5, N, N);
