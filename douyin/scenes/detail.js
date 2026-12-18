@@ -1110,18 +1110,35 @@ export async function createDetail(state, refreshHud, view) {
 
   function drawSlotsAndChain(ctx, map, g) {
     const slotsList = M[g.mode === 'rogue' ? 'endless:slots' : 'classic:slots'];
+    const now = performance.now();
     for (const slot of slotsList) {
       if (!effectActive(g, slot.type)) continue;
       const img = UI['slot' + slot.type.charAt(0).toUpperCase() + slot.type.slice(1)];
       if (!img) continue;
       const activePad = 16;
-      ctx.drawImage(
-        img,
-        map.x(slot.x - activePad),
-        map.y(slot.y - activePad),
-        map.w(slot.w + activePad * 2),
-        map.h(slot.h + activePad * 2),
-      );
+      let bump = 1;
+      const bumpAt = fx.slotBumps?.[slot.type];
+      if (bumpAt !== undefined) {
+        const age = now - bumpAt;
+        if (age >= 380) delete fx.slotBumps[slot.type];
+        else if (age >= 0) {
+          const p = age / 380;
+          bump = p < 0.4 ? 1 + 0.3 * (p / 0.4) : 1.3 - 0.3 * ((p - 0.4) / 0.6);
+        }
+      }
+      const dx = map.x(slot.x - activePad);
+      const dy = map.y(slot.y - activePad);
+      const dw = map.w(slot.w + activePad * 2);
+      const dh = map.h(slot.h + activePad * 2);
+      if (bump !== 1) {
+        ctx.save();
+        ctx.translate(dx + dw / 2, dy + dh / 2);
+        ctx.scale(bump, bump);
+        ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+        ctx.restore();
+      } else {
+        ctx.drawImage(img, dx, dy, dw, dh);
+      }
       let badge = '';
       if (slot.type === 'slow' || slot.type === 'double') {
         const amt = g.effects?.[slot.type] || 0;
@@ -1409,6 +1426,90 @@ export async function createDetail(state, refreshHud, view) {
         ctx.moveTo(px(p.x) - cell * 0.5, py(p.y) + cell * 0.3);
         ctx.lineTo(px(p.x) + cell * 0.5, py(p.y) - cell * 0.5);
         ctx.stroke();
+      } else if (p.kind === 'attract') {
+        const wrap = (v) => v - Math.round(v / COLS) * COLS;
+        const dx = wrap(p.tx - p.x);
+        const dy = wrap(p.ty - p.y);
+        const total = Math.max(0.001, p.life - 0.055);
+        const u = Math.min(1, p.age / total);
+        let tt, bend, rot, scale, alpha;
+        if (u < 0.34) {
+          const f = u / 0.34;
+          tt = -0.32 * f;
+          bend = 0.32 * f;
+          rot = ((-16 * f) * Math.PI) / 180;
+          scale = 1 + 0.3 * f;
+          alpha = 1;
+        } else if (u < 0.74) {
+          const f = (u - 0.34) / 0.4;
+          tt = -0.32 + 0.88 * f;
+          bend = 0.32 - 0.04 * f;
+          rot = ((-16 + 34 * f) * Math.PI) / 180;
+          scale = 1.3 - 0.34 * f;
+          alpha = 1;
+        } else {
+          const f = (u - 0.74) / 0.26;
+          tt = 0.56 + 0.44 * f;
+          bend = 0.28 * (1 - f);
+          rot = ((18 + 27 * f) * Math.PI) / 180;
+          scale = 0.96 - 0.84 * f;
+          alpha = 1 - f;
+        }
+        const sx = px(p.x);
+        const sy = py(p.y);
+        const ix = sx + (dx * tt - dy * bend) * cell;
+        const iy = sy + (dy * tt + dx * bend) * cell;
+        const hx = sx + dx * cell;
+        const hy = sy + dy * cell;
+        // 磁力轨迹：青色光带、箭头和吸附光环
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - u) * 0.9;
+        ctx.strokeStyle = '#e3ffff';
+        ctx.lineWidth = Math.max(2, cell * 0.2);
+        ctx.shadowColor = '#67fbff';
+        ctx.shadowBlur = cell * 0.55;
+        ctx.beginPath();
+        ctx.moveTo(hx, hy);
+        const mx = sx + (dx * 0.5 - dy * 0.22) * cell;
+        const my = sy + (dy * 0.5 + dx * 0.22) * cell;
+        ctx.quadraticCurveTo(mx, my, ix, iy);
+        ctx.stroke();
+        const fluxR = cell * (0.55 + 0.1 * Math.sin(t * 16));
+        ctx.beginPath();
+        ctx.arc(sx, sy, fluxR, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(25,223,255,0.42)';
+        ctx.fill();
+        ctx.strokeStyle = '#67fbff';
+        ctx.lineWidth = Math.max(2, cell * 0.16);
+        ctx.stroke();
+        ctx.setLineDash([cell * 0.22, cell * 0.16]);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(1, cell * 0.09);
+        ctx.beginPath();
+        ctx.arc(sx, sy, fluxR + cell * 0.28, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        const icon = ICON[p.type] || ICON.fruit;
+        for (const ox of [-COLS * cell, 0, COLS * cell]) {
+          for (const oy of [-COLS * cell, 0, COLS * cell]) {
+            if (ix + ox < rect.x - cell || ix + ox > rect.x + rect.w + cell || iy + oy < rect.y - cell || iy + oy > rect.y + rect.h + cell) continue;
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.translate(ix + ox, iy + oy);
+            ctx.rotate(rot);
+            ctx.scale(scale, scale);
+            const size = cell * 1.33;
+            ctx.drawImage(icon, -size / 2, -size / 2, size, size);
+            ctx.restore();
+          }
+        }
+      } else if (p.kind === 'bite') {
+        const icon = ICON[p.type] || ICON.fruit;
+        const scale = t < 0.45 ? 1 + 0.2 * (t / 0.45) : 1.2 - 1.1 * ((t - 0.45) / 0.55);
+        ctx.globalAlpha = Math.max(0, 1 - t);
+        const size = cell * 1.33 * scale;
+        ctx.drawImage(icon, px(p.x) - size / 2, py(p.y) - size / 2, size, size);
+        ctx.globalAlpha = 1;
       }
     }
     ctx.globalAlpha = 1;

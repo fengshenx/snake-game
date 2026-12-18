@@ -46,6 +46,10 @@ function label(x, y, text, detail, delay, score) {
 
 export const fx = {
   particles,
+  slotBumps: {},
+  pulseSlot(type, delay = 0) {
+    this.slotBumps[type] = performance.now() + delay;
+  },
   setRendererHooks(hooks) {
     if (hooks && typeof hooks.shake === 'function') shakeEnabled = true;
   },
@@ -64,6 +68,31 @@ export const fx = {
     const golden = items.some((item) => item.type === 'golden');
     const buffs = items.filter((item) => names[item.type]);
     pickupSound(items, combo, pulled.length > 0, delay);
+    if (!compact) {
+      for (const item of items) {
+        if (item.x !== x || item.y !== y) {
+          push({
+            kind: 'attract',
+            x: item.x,
+            y: item.y,
+            tx: x,
+            ty: y,
+            type: item.type || 'fruit',
+            life: (pullMs + 55) / 1000,
+          });
+        } else {
+          push({
+            kind: 'bite',
+            x,
+            y,
+            type: item.type || 'fruit',
+            life: Math.min(100, delay + 25) / 1000,
+          });
+        }
+      }
+      if (pulled.length) this.pulseSlot('magnet');
+      for (const { type } of buffs) this.pulseSlot(type, delay);
+    }
     if (pulled.length && !compact) ring(x, y, '#6cffff', delay, 2.4);
     if (!compact) burst(x, y, golden ? gold : gain ? undefined : blue, delay);
     if (!compact && (!pulled.length || golden))

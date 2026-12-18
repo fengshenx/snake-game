@@ -200,8 +200,10 @@ export function overlay(ctx, surface) {
   function fury(g, t) {
     const color = schools[g.core].color;
     const h = g.snake[0];
-    circle(h.x, h.y, 4.2, color + '33');
-    circle(h.x, h.y, 2.4, color + '44');
+    const glow = ctx.createRadialGradient(h.x, h.y, 0.3, h.x, h.y, 5);
+    glow.addColorStop(0, color + 'cc');
+    glow.addColorStop(1, color + '00');
+    circle(h.x, h.y, 5, glow);
     for (const p of g.snake) circle(p.x, p.y, 0.61, color + '64');
     if (g.core === 'volt') {
       for (let i = 0; i < 6; i++) {

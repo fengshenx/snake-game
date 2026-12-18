@@ -308,8 +308,8 @@ export const withRules = Base => class extends Base {
 
     const eatenFoods = this.foods.filter(inPickup);
     if (eatenFoods.length) this.foods = this.foods.filter(f => !inPickup(f));
-    // The head renders one step behind the rules; keep the fruit visible until it arrives.
-    this.pickedFoods = eatenFoods;
+    // The head renders one step behind the rules; keep a fruit on the head cell visible until it arrives.
+    this.pickedFoods = eatenFoods.filter(f => f.x === head.x && f.y === head.y);
     const grow = eatenFoods.length;
 
     // 石头障碍：斧头可劈碎，护盾可破石保命，否则撞上就死
