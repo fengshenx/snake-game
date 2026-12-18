@@ -33,6 +33,7 @@ let paused = true;
 let last = performance.now();
 let animationTime = last / 1000;
 let frameId = null;
+let lastFrameAt = 0;
 let hudDirty = true;
 let hudImmediate = true;
 let lastHudPaint = 0;
@@ -207,7 +208,10 @@ function onLifecycle(next) {
     frameId = null;
     return;
   }
-  if (wasPaused) last = performance.now();
+  if (wasPaused) {
+    last = performance.now();
+    lastFrameAt = 0;
+  }
   if (sceneChanged || activeName !== wanted) {
     layout();
     syncScene();
@@ -263,23 +267,35 @@ function scheduleFrame() {
 function frame(now) {
   frameId = null;
   if (paused) return;
+  if (now - lastFrameAt < 12) {
+    scheduleFrame();
+    return;
+  }
+  lastFrameAt = now;
   const elapsed = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
   animationTime += elapsed;
   if (active && activeName === wanted) active.update?.(animationTime, elapsed);
-  view.setBackground(
+  const backgroundChanged = view.setBackground(
     active && activeName === wanted && active.background ? active.background() : 'temple',
   );
   const live = !!(active && activeName === wanted && active.hudLive?.());
+  let painted = false;
   if (hudDirty && (hudImmediate || !live || now - lastHudPaint >= 66 || !active)) {
     paintHud(now);
+    painted = true;
   } else if (live && now - lastHudPaint >= 66) {
     paintHud(now);
+    painted = true;
   }
-  view.render({
-    boardRect: active?.boardRect || null,
-    boardVisible: !!(active && activeName === wanted && active.boardVisible?.()),
-  });
+  const boardVisible = !!(active && activeName === wanted && active.boardVisible?.());
+  const boardLive = !!(active && activeName === wanted && active.boardLive?.());
+  if (painted || backgroundChanged || boardLive) {
+    view.render({
+      boardRect: active?.boardRect || null,
+      boardVisible,
+    });
+  }
   if (!readySent && active && activeName === wanted) {
     readySent = true;
     ready();
@@ -325,6 +341,7 @@ window.addEventListener('pageshow', () => {
   if (disposed) return;
   paused = false;
   last = performance.now();
+  lastFrameAt = 0;
   refreshHud(true);
   scheduleFrame();
 });

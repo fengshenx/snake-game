@@ -84,20 +84,27 @@ export function createView(canvas) {
   }
 
   const hudCanvas = document.createElement('canvas');
-  hudCanvas.width = 720;
-  hudCanvas.height = 1560;
+  hudCanvas.width = 390;
+  hudCanvas.height = 761;
   const hud = hudCanvas.getContext('2d');
-  const hudTexture = new CanvasTexture(hudCanvas);
-  hudTexture.colorSpace = SRGBColorSpace;
-  hudTexture.minFilter = LinearFilter;
-  hudTexture.generateMipmaps = false;
+  let hudTexture = makeHudTexture();
+  function makeHudTexture() {
+    const texture = new CanvasTexture(hudCanvas);
+    texture.colorSpace = SRGBColorSpace;
+    texture.minFilter = LinearFilter;
+    texture.generateMipmaps = false;
+    return texture;
+  }
   const overlayScene = new Scene();
   const overlayCamera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 5);
   overlayCamera.position.z = 1;
-  const overlayMesh = new Mesh(
-    new PlaneGeometry(2, 2),
-    new MeshBasicMaterial({ map: hudTexture, transparent: true, depthTest: false, depthWrite: false }),
-  );
+  const overlayMaterial = new MeshBasicMaterial({
+    map: hudTexture,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const overlayMesh = new Mesh(new PlaneGeometry(2, 2), overlayMaterial);
   overlayScene.add(overlayMesh);
 
   let width = 0;
@@ -141,6 +148,16 @@ export function createView(canvas) {
       pixelRatio = ratio;
       renderer.setPixelRatio(pixelRatio);
       renderer.setSize(width, height, false);
+      const hudWidth = Math.max(1, Math.round(width * pixelRatio));
+      const hudHeight = Math.max(1, Math.round(height * pixelRatio));
+      if (hudCanvas.width !== hudWidth || hudCanvas.height !== hudHeight) {
+        hudCanvas.width = hudWidth;
+        hudCanvas.height = hudHeight;
+        hudTexture.dispose();
+        hudTexture = makeHudTexture();
+        overlayMaterial.map = hudTexture;
+        overlayMaterial.needsUpdate = true;
+      }
     }
     sceneMode = scene === 'detail' ? 'detail' : 'feed';
     box = safeBox(width, height, snapshot, sceneMode);
@@ -157,7 +174,7 @@ export function createView(canvas) {
 
   function setBackground(name) {
     const next = name === 'jungle' ? 'jungle' : 'temple';
-    if (backgroundName === next && (bgMaterial.map || !bgTextures[next])) return;
+    if (backgroundName === next && (bgMaterial.map || !bgTextures[next])) return false;
     backgroundName = next;
     const texture = bgTextures[next];
     if (texture) {
@@ -166,7 +183,9 @@ export function createView(canvas) {
       bgMaterial.needsUpdate = true;
       imageAspect = bgAspects[next] || 16 / 9;
       applyCover();
+      return true;
     }
+    return false;
   }
 
   return {

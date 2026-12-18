@@ -218,6 +218,8 @@ export async function createDetail(state, refreshHud, view) {
     pressed: null,
     swipe: null,
     lastPointerAction: -Infinity,
+    hudSeen: 0,
+    hudWasLive: false,
     boardRect: null,
     innerRect: null,
     swipeRect: null,
@@ -497,8 +499,21 @@ export async function createDetail(state, refreshHud, view) {
       return ['playing', 'paused', 'draft', 'draftPause', 'help', 'over'].includes(this.screen);
     },
 
+    boardLive() {
+      return this.screen === 'playing' && this.game?.state === 'playing';
+    },
+
     hudLive() {
-      return this.screen === 'playing' || this.screen === 'home';
+      if (this.screen === 'home') return true;
+      if (this.screen !== 'playing' || !this.game) return false;
+      const g = this.game;
+      if (g.mode === 'rogue') return true;
+      return (
+        fx.particles.length > 0 ||
+        (g.combo || 0) > 0 ||
+        (g.effects?.slow || 0) > 0 ||
+        (g.effects?.double || 0) > 0
+      );
     },
 
     drawHud(ctx, layout) {
@@ -527,10 +542,19 @@ export async function createDetail(state, refreshHud, view) {
           g.update(performance.now(), Math.max(0, elapsed) * 1000);
           if (g.state === 'draft') this.enterDraft();
         }
+        if (g.hudTick !== this.hudSeen) {
+          this.hudSeen = g.hudTick;
+          refreshHud(true);
+        }
+        const live = this.hudLive();
+        if (this.hudWasLive && !live) refreshHud(true);
+        this.hudWasLive = live;
         board.update(g, performance.now());
         if (g.mode === 'rogue') {
           if (paintSpells(g)) spellTexture.needsUpdate = true;
         }
+      } else {
+        this.hudWasLive = false;
       }
       fx.update(Math.max(0, elapsed) * 1000);
     },
