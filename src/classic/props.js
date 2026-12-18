@@ -35,6 +35,7 @@ export function items(scene) {
       const d = g.magnetPullOffset(f.x, f.y);
       put('fruit', f.x + (d?.ox || 0), f.y + (d?.oy || 0) - 0.038 * Math.sin(t * 4 + f.x), 1.33);
     }
+    for (const f of g.pickedFoods || []) put('fruit', f.x, f.y - 0.038 * Math.sin(t * 4 + f.x), 1.33);
     for (const { x, y, nest } of g.stones) if (!nest) put('stone', x, y, 1.25);
     for (const item of [g.powerup, g.gear, g.golden]) {
       if (!item) continue;
