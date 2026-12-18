@@ -2,20 +2,6 @@ import { loadImage } from '../src/assets.js';
 import { play } from '../src/core/audio.js';
 import { addFeedTap } from '../src/core/leaderboard.js';
 
-function roundRect(ctx, x, y, w, h, r) {
-  const radius = Math.max(0, Math.min(r, w / 2, h / 2));
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.lineTo(x + w - radius, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
-  ctx.lineTo(x + w, y + h - radius);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-  ctx.lineTo(x + radius, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
-  ctx.lineTo(x, y + radius);
-  ctx.quadraticCurveTo(x, y, x + radius, y);
-  ctx.closePath();
-}
 
 export function createFeed(state, { refreshHud }) {
   const images = {};
@@ -149,24 +135,6 @@ export function createFeed(state, { refreshHud }) {
       ctx.globalAlpha = 1;
     }
 
-    const plateW = Math.min(bw - 14 * u, 252 * u);
-    const plateH = 38 * u;
-    const plateY = box.bottom - plateH - 3 * u;
-    roundRect(ctx, cx - plateW / 2, plateY, plateW, plateH, 12 * u);
-    ctx.fillStyle = 'rgba(11, 31, 47, 0.9)';
-    ctx.fill();
-    ctx.lineWidth = Math.max(2, 2 * u);
-    ctx.strokeStyle = '#6fa3b9';
-    ctx.stroke();
-    const count = state.feedTaps || 0;
-    const label = count ? `已喂食 ${count} 口 · 轻点苹果` : '轻点苹果喂蛇';
-    ctx.font = `900 ${14 * u}px "PingFang SC", Microsoft YaHei, ${font}`;
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 2.2 * u;
-    ctx.strokeStyle = '#0e2331';
-    ctx.strokeText(label, cx, plateY + plateH / 2 + 1, plateW - 20 * u);
-    ctx.fillStyle = '#fff4cf';
-    ctx.fillText(label, cx, plateY + plateH / 2 + 1, plateW - 20 * u);
     ctx.restore();
   }
 
