@@ -769,6 +769,7 @@ export async function createDetail(state, refreshHud, view) {
     ctx.save();
     ctx.translate(anchorX, cy);
     if (opts.scaleX) ctx.scale(opts.scaleX, 1);
+    if (opts.letterSpacing) ctx.letterSpacing = opts.letterSpacing * map.k + 'px';
     if (opts.shadow) {
       ctx.fillStyle = opts.shadow;
       ctx.fillText(text, 0, (opts.shadowY || 1.5) * map.k, maxW);
@@ -1686,81 +1687,267 @@ export async function createDetail(state, refreshHud, view) {
     drawButtonSkin(ctx, map, 'draftPause-home', { x: bx, y: by, w: bw, h: bh }, '返回首页', { size: 20 });
   };
 
+  function mixHex(a, b, ratio) {
+    const parse = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const A = parse(a);
+    const B = parse(b);
+    return A.map((v, i) => Math.round(v * ratio + B[i] * (1 - ratio)));
+  }
+
+  function drawDraftShell(ctx, map, panel) {
+    const clip = M.draft_shell_clip;
+    const img = UI.draftShell;
+    const sxScale = img.width / clip.width;
+    const syScale = img.height / clip.height;
+    // 原版弹窗壳按 352×700 捕获；用 9-slice 纵向伸缩，圆角、描边和关闭按钮保持原比例。
+    const srcX = 19 * sxScale;
+    const srcY = (72 - clip.y) * syScale;
+    const srcW = 352 * sxScale;
+    const srcH = 700 * syScale;
+    const L = 40 * sxScale;
+    const T = 72 * syScale;
+    const R = 60 * sxScale;
+    const B = 40 * syScale;
+    const dx = map.x(panel.x);
+    const dy = map.y(panel.y);
+    const dw = map.w(panel.w);
+    const dh = map.h(panel.h);
+    const Ld = map.w(40);
+    const Td = map.h(72);
+    const Rd = map.w(60);
+    const Bd = map.h(40);
+    const srcCols = [
+      [srcX, L],
+      [srcX + L, srcW - L - R],
+      [srcX + srcW - R, R],
+    ];
+    const srcRows = [
+      [srcY, T],
+      [srcY + T, srcH - T - B],
+      [srcY + srcH - B, B],
+    ];
+    const dstCols = [
+      [dx, Ld],
+      [dx + Ld, dw - Ld - Rd],
+      [dx + dw - Rd, Rd],
+    ];
+    const dstRows = [
+      [dy, Td],
+      [dy + Td, dh - Td - Bd],
+      [dy + dh - Bd, Bd],
+    ];
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        ctx.drawImage(
+          img,
+          srcCols[c][0], srcRows[r][0], srcCols[c][1], srcRows[r][1],
+          dstCols[c][0], dstRows[r][0], dstCols[c][1], dstRows[r][1],
+        );
+      }
+    }
+    return { x: panel.x, y: panel.y, w: panel.w, h: panel.h };
+  }
+
+  function drawDraftCardBg(ctx, map, rect, tint, pressed) {
+    const x = map.x(rect.x);
+    const y = map.y(rect.y);
+    const w = map.w(rect.w);
+    const h = map.h(rect.h);
+    const r = map.len(16.25);
+    const border = map.len(3);
+    const rgb = mixHex(tint, '#0c1b31', 0.3);
+    const deep = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+    ctx.save();
+    ctx.shadowColor = '#070f1b';
+    ctx.shadowOffsetY = map.len(4.42);
+    ctx.shadowBlur = 0;
+    roundRect(ctx, x, y, w, h, r);
+    ctx.fillStyle = deep;
+    ctx.fill();
+    ctx.restore();
+
+    const bg = ctx.createLinearGradient(0, y, 0, y + h * 0.74);
+    bg.addColorStop(0, deep);
+    bg.addColorStop(1, '#101e32');
+    ctx.save();
+    roundRect(ctx, x, y, w, h, r);
+    ctx.fillStyle = bg;
+    ctx.fill();
+    ctx.restore();
+    // CSS radial-gradient(ellipse at 50% 29%, tint 55%, transparent 42%)
+    const tintRgb = mixHex(tint, '#000000', 1);
+    const cx = x + w / 2;
+    const cy = y + h * 0.29;
+    const radius = Math.max(w, h) * 0.62;
+    ctx.save();
+    roundRect(ctx, x, y, w, h, r);
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+    glow.addColorStop(0, `rgba(${tintRgb[0]},${tintRgb[1]},${tintRgb[2]},0.55)`);
+    glow.addColorStop(0.42, `rgba(${tintRgb[0]},${tintRgb[1]},${tintRgb[2]},0)`);
+    ctx.fillStyle = glow;
+    ctx.fill();
+    ctx.restore();
+    if (pressed) {
+      ctx.save();
+      roundRect(ctx, x, y, w, h, r);
+      ctx.fillStyle = 'rgba(255,255,255,0.10)';
+      ctx.fill();
+      ctx.restore();
+    }
+    // inset 0 0 0 .32em #fff4 / inset 0 0 0 .22em #0a1d30
+    const ring = (inset, thick, color) => {
+      ctx.save();
+      roundRect(ctx, x + inset + thick / 2, y + inset + thick / 2, w - 2 * inset - thick, h - 2 * inset - thick, Math.max(0, r - inset - thick / 2));
+      ctx.lineWidth = thick;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+      ctx.restore();
+    };
+    ring(border, map.len(4.16), 'rgba(255,255,255,0.267)');
+    ring(border, map.len(2.86), '#0a1d30');
+    ctx.restore();
+
+    ctx.save();
+    roundRect(ctx, x + border / 2, y + border / 2, w - border, h - border, Math.max(0, r - border / 2));
+    ctx.lineWidth = border;
+    ctx.strokeStyle = tint;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function wrapDraftDesc(ctx, map, text, colW) {
+    ctx.save();
+    ctx.font = bodyFont(13 * map.k, 650);
+    const lines = wrapBalanced(ctx, text, colW * map.k);
+    ctx.restore();
+    return lines;
+  }
+
   ctrl.drawDraft = function drawDraft(ctx, layout) {
     const g = ctrl.game;
     if (!g) return;
     const map = dialogMap(layout);
     ctrl.scale = map.k;
     drawOverlay(ctx, layout, 0.68);
-    drawClip(ctx, map, UI.draftShell, M.draft_shell_clip);
-    const panel = M.draft_shell;
+
+    const entries = (g.options || []).slice(0, 3);
+    const dialogX = 19;
+    const dialogW = 352;
+    const contentX = dialogX + 19;
+    const contentW = 314;
+    const colX = contentX + 12.09 + 63.76 + 4;
+    const colW = 222.06;
+    const titleH = 37;
+    const hintH = 18;
+    const categoryH = 16;
+    const strongH = 22.14;
+    const lineH = 19.5;
+    const rewardH = 26.16;
+    const cardPad = 16;
+    const cardGap = 11;
+    const cards = entries.map((card) => {
+      const lines = wrapDraftDesc(ctx, map, describe(card, g.ranks), colW);
+      const descH = Math.max(1, lines.length) * lineH;
+      return {
+        card,
+        lines,
+        descH,
+        h: cardPad + categoryH + 4 + strongH + 4 + descH + 4 + rewardH + cardPad,
+      };
+    });
+    const choicesH = cards.reduce((n, item) => n + item.h, 0) + Math.max(0, cards.length - 1) * cardGap;
+    const dice = g.life?.bag?.indexOf('dice') ?? -1;
+    const reroll = dice >= 0 && !g.gift;
+    const rerollH = reroll ? 14 + 38 : 0;
+    // border 5 + padding 14 = 19; h2 37 + 6; hint 18; choices margin-top 12 + cards + margin-bottom 6
+    const dialogH = 19 + titleH + 6 + hintH + 12 + choicesH + 6 + rerollH + 19;
+    const panel = { x: dialogX, y: (844 - dialogH) / 2, w: dialogW, h: dialogH };
+
+    drawDraftShell(ctx, map, panel);
     const title = g.gift ? '蛇神的祝福' : '选择强化';
     drawDialogTitle(ctx, map, panel, title, { top: 19, size: 26 });
     const hintText = g.gift
       ? '任选一项，本局永久生效'
       : 'Lv.' + g.level + '　技能槽 ' + slots(g.ranks).length + '/6　融合不占槽位';
-    drawStyled(ctx, map, hintText, { x: panel.x + 20, y: panel.y + 55, w: panel.w - 40, h: 20 }, {
+    drawStyled(ctx, map, hintText, { x: contentX, y: panel.y + 62, w: contentW, h: hintH }, {
       size: 13,
       align: 'center',
       family: 'body',
-      weight: 800,
+      weight: 900,
       color: '#c9f3fc',
-      maxWidth: panel.w - 80,
+      maxWidth: contentW,
     });
-    const entries = (g.options || []).slice(0, 3);
-    const cardClip = M.draft_card_clip;
-    const cardBase = M.draft_card_rect;
-    const offX = cardClip.x - cardBase.x;
-    const offY = cardClip.y - cardBase.y;
-    entries.forEach((card, i) => {
-      const cr = M.draft_cards[i];
-      if (!cr) return;
-      const tint = tintName(card);
-      const img = UI['card' + tint.charAt(0).toUpperCase() + tint.slice(1)];
-      const clip = { x: cr.x + offX, y: cr.y + offY, width: cardClip.width, height: cardClip.height };
-      if (img) drawClip(ctx, map, img, clip);
-      if (ctrl.pressed?.id === 'card:' + card.id) pressTint(ctx, map, cr);
-      const ox = cr.x;
-      const oy = cr.y;
-      const medalRect = { x: ox + 12.09, y: oy + 67.91, w: 54.19, h: 54.19 };
-      const medalClip = { x: ox + 2.09, y: oy + 57.91, w: 74.19, h: 74.19 };
-      const medalImg = UI['medal' + tint.charAt(0).toUpperCase() + tint.slice(1)];
+
+    let cardY = panel.y + 92;
+    for (const item of cards) {
+      const { card, lines, descH, h } = item;
+      const rect = { x: contentX, y: cardY, w: contentW, h };
+      const id = 'card:' + card.id;
+      const tint = tintColor(card);
+      drawDraftCardBg(ctx, map, rect, tint, ctrl.pressed?.id === id);
+      const medalSize = 54.19;
+      const medal = {
+        x: rect.x + 12.09,
+        y: rect.y + (rect.h - medalSize) / 2,
+        w: medalSize,
+        h: medalSize,
+      };
+      const tintKey = tintName(card);
+      const medalImg = UI['medal' + tintKey.charAt(0).toUpperCase() + tintKey.slice(1)];
       if (medalImg) {
-        ctx.drawImage(medalImg, map.x(medalClip.x), map.y(medalClip.y), map.w(medalClip.w), map.h(medalClip.h));
+        ctx.drawImage(
+          medalImg,
+          map.x(medal.x - 10),
+          map.y(medal.y - 10),
+          map.w(74.19),
+          map.h(74.19),
+        );
       }
       const mainKey = card.gift ? 'crown' : card.life ? 'heart' : card.school;
       const mainIcon = emblemImage(mainKey);
-      const iconSize = 52;
+      const iconSize = 52.02;
       ctx.save();
       ctx.shadowColor = 'rgba(0,0,0,0.45)';
       ctx.shadowBlur = map.len(0.9);
       ctx.shadowOffsetY = map.len(2.4);
-      ctx.drawImage(mainIcon, map.x(medalRect.x + (medalRect.w - iconSize) / 2), map.y(medalRect.y + (medalRect.h - iconSize) / 2), map.w(iconSize), map.h(iconSize));
+      ctx.drawImage(
+        mainIcon,
+        map.x(medal.x + (medal.w - iconSize) / 2),
+        map.y(medal.y + (medal.h - iconSize) / 2),
+        map.w(iconSize),
+        map.h(iconSize),
+      );
       ctx.restore();
       if (card.pair) {
         const second = emblemImage(card.pair[1]);
-        const s2 = 35;
+        const s2 = medal.w * 0.65 * 0.96;
         ctx.save();
         ctx.shadowColor = 'rgba(0,0,0,0.4)';
         ctx.shadowBlur = map.len(0.8);
         ctx.shadowOffsetY = map.len(2);
-        ctx.drawImage(second, map.x(medalRect.x + medalRect.w * 0.55), map.y(medalRect.y + medalRect.h * 0.5), map.w(s2), map.h(s2));
+        ctx.drawImage(
+          second,
+          map.x(medal.x + medal.w * (1 - 0.65) + medal.w * 0.19),
+          map.y(medal.y + medal.h * 1.1 - s2),
+          map.w(s2),
+          map.h(s2),
+        );
         ctx.restore();
       }
-      const colX = ox + 78.2;
-      const colW = 222.06;
       const sub = card.pair
-        ? card.pair.map((id) => schools[id].name).join(' × ')
+        ? card.pair.map((sid) => schools[sid].name).join(' × ')
         : (card.gift ? '祝福' : card.life ? '生存' : schools[card.school]?.name || '通用') + ' · ' + ['普通', '稀有', '史诗', '传说'][card.tier];
-      const tcolor = tintColor(card);
-      drawStyled(ctx, map, sub, { x: colX, y: oy + 21.33, w: colW, h: 16 }, {
+      drawStyled(ctx, map, sub, { x: colX, y: rect.y + 16, w: colW, h: categoryH }, {
         size: 11.7,
         align: 'center',
         family: 'body',
-        color: tcolor,
+        color: tint,
+        shadow: '#0e2331',
+        shadowY: 1.17,
+        letterSpacing: 1.404,
         maxWidth: colW,
       });
-      drawStyled(ctx, map, card.name, { x: colX, y: oy + 52, w: colW, h: 22.14 }, {
+      drawStyled(ctx, map, card.name, { x: colX, y: rect.y + 36, w: colW, h: strongH }, {
         size: 18.46,
         align: 'center',
         family: 'body',
@@ -1768,29 +1955,18 @@ export async function createDetail(state, refreshHud, view) {
         stroke: '#14152b',
         strokeWidth: 2.77,
         shadow: '#0e2331',
-        shadowY: 1.2,
+        shadowY: 1.17,
         maxWidth: colW,
       });
-      ctx.save();
-      let descSize = 13;
-      ctx.font = bodyFont(descSize * map.k, 650);
-      let lines = wrapBalanced(ctx, describe(card, g.ranks), colW * map.k);
-      if (lines.length > 2) {
-        descSize = 11.4;
-        ctx.font = bodyFont(descSize * map.k, 650);
-        lines = wrapBalanced(ctx, describe(card, g.ranks), colW * map.k);
-      }
-      if (lines.length > 3) lines = lines.slice(0, 3);
-      ctx.restore();
-      const lineH = descSize === 13 ? 19.5 : 16.2;
-      const descTop = oy + 88.81 + 9.75;
       lines.forEach((line, li) => {
-        drawStyled(ctx, map, line, { x: colX, y: descTop + li * lineH - lineH / 2, w: colW, h: lineH }, {
-          size: descSize,
+        drawStyled(ctx, map, line, { x: colX, y: rect.y + 62.14 + li * lineH, w: colW, h: lineH }, {
+          size: 13,
           align: 'center',
           family: 'body',
           weight: 650,
           color: '#ffffff',
+          shadow: '#0e2331',
+          shadowY: 1.17,
           maxWidth: colW,
         });
       });
@@ -1805,23 +1981,45 @@ export async function createDetail(state, refreshHud, view) {
             : partner
               ? '可融合 · ' + partner.name
               : '新技能';
-      roundRect(ctx, map.x(colX), map.y(oy + 142.5), map.w(colW), map.h(26.16), map.len(13));
+      const rewardY = rect.y + 62.14 + descH + 4;
+      const rx = map.x(colX);
+      const ry = map.y(rewardY);
+      const rw = map.w(colW);
+      const rh = map.h(rewardH);
+      roundRect(
+        ctx,
+        rx,
+        ry,
+        rw,
+        rh,
+        map.len(Math.min(22.1, rewardH / 2)),
+      );
       ctx.fillStyle = 'rgba(8,19,31,0.61)';
       ctx.fill();
-      drawStyled(ctx, map, extra, { x: colX, y: oy + 142.5, w: colW, h: 26.16 }, {
+      drawStyled(ctx, map, extra, { x: colX, y: rewardY, w: colW, h: rewardH }, {
         size: 11.05,
         align: 'center',
         family: 'body',
-        color: tcolor,
-        maxWidth: colW - 8,
+        color: tint,
+        shadow: '#0e2331',
+        shadowY: 1.17,
+        maxWidth: colW - 14.36,
       });
-      hitDesign('card:' + card.id, map, cr);
-    });
+      hitDesign(id, map, rect);
+      cardY += h + cardGap;
+    }
     drawDialogClose(ctx, map, panel, 'draft-pause');
-    const dice = g.life.bag.indexOf('dice');
-    const reroll = dice >= 0 && !g.gift;
     if (reroll) {
-      drawButtonSkin(ctx, map, 'draft-reroll', { x: panel.x + 12, y: panel.y + 12, w: 98, h: 34 }, '骰子重抽', { size: 13 });
+      const bw = 196;
+      const bh = 38;
+      drawButtonSkin(
+        ctx,
+        map,
+        'draft-reroll',
+        { x: panel.x + (panel.w - bw) / 2, y: panel.y + panel.h - 19 - bh, w: bw, h: bh },
+        '命运骰子 · 重抽一次',
+        { size: 14 },
+      );
     }
   };
 
