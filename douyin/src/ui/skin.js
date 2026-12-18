@@ -92,7 +92,7 @@ export function designMap(layout) {
   // 原版 390×844 画布的主体内容位于 x=19..371；横向铺满安全区，纵向压缩进安全区。
   const kx = (box.right - box.left) / 352;
   const ky = (box.bottom - box.top) / 844;
-  const ox = box.left - 19 * kx;
+  const ox = (layout.width - 390 * kx) / 2;
   const oy = box.top;
   return {
     k: ky,
