@@ -223,7 +223,18 @@ export async function createDetail(state, refreshHud, view) {
     hudWasLive: false,
     boardRect: null,
     shakeRect: null,
+    shakeShift: { x: 0, y: 0 },
     innerRect: null,
+    fxLayerVisible: false,
+    fxLayerDirty: true,
+    topLayerVisible: false,
+    topScoreKey: '',
+    topLayoutKey: '',
+    topWasAnimating: false,
+    bottomLayerVisible: false,
+    bottomKey: '',
+    bottomLayoutKey: '',
+    bottomWasAnimating: false,
     swipeRect: null,
     over: null,
     rankingMode: 'classic',
@@ -508,14 +519,7 @@ export async function createDetail(state, refreshHud, view) {
     hudLive() {
       if (this.screen === 'home') return true;
       if (this.screen !== 'playing' || !this.game) return false;
-      const g = this.game;
-      if (g.mode === 'rogue') return true;
-      return (
-        fx.particles.length > 0 ||
-        (g.combo || 0) > 0 ||
-        (g.effects?.slow || 0) > 0 ||
-        (g.effects?.double || 0) > 0
-      );
+      return this.game.mode === 'rogue';
     },
 
     drawHud(ctx, layout) {
@@ -553,6 +557,7 @@ export async function createDetail(state, refreshHud, view) {
         this.hudWasLive = live;
         board.update(g, performance.now());
         const shake = fx.shakeOffset();
+        this.shakeShift = shake;
         this.shakeRect = this.boardRect && (shake.x || shake.y)
           ? { ...this.boardRect, x: this.boardRect.x + shake.x, y: this.boardRect.y + shake.y }
           : null;
@@ -562,8 +567,145 @@ export async function createDetail(state, refreshHud, view) {
       } else {
         this.hudWasLive = false;
         this.shakeRect = null;
+        this.shakeShift = { x: 0, y: 0 };
       }
       fx.tick(Math.max(0, elapsed) * 1000);
+    },
+
+    invalidateLayers() {
+      this.fxLayerVisible = false;
+      this.fxLayerDirty = true;
+      this.topLayerVisible = false;
+      this.topScoreKey = '';
+      this.topLayoutKey = '';
+      this.topWasAnimating = false;
+      this.bottomLayerVisible = false;
+      this.bottomKey = '';
+      this.bottomLayoutKey = '';
+      this.bottomWasAnimating = false;
+    },
+
+    paintLayers(view) {
+      if (!view || !view.paintLayer) return false;
+      let changed = false;
+      const screen = this.screen;
+      const g = this.game;
+      const layout = this.layout;
+      if (layout) FONT = layout.fontFamily || FONT;
+      const boardScreens =
+        screen === 'playing' ||
+        screen === 'paused' ||
+        screen === 'draft' ||
+        screen === 'draftPause' ||
+        screen === 'help' ||
+        screen === 'over';
+      const now = performance.now();
+      const rect = this.innerRect;
+      if (boardScreens && rect && fx.particles.length > 0) {
+        if (screen === 'playing' || screen === 'over' || !this.fxLayerVisible || this.fxLayerDirty) {
+          const sx = this.shakeShift?.x || 0;
+          const sy = this.shakeShift?.y || 0;
+          const fr = { x: rect.x + sx, y: rect.y + sy, w: rect.w, h: rect.h };
+          if (view.paintLayer('fx', fr, (ctx, r) => drawFx(ctx, r), 0)) changed = true;
+          this.fxLayerVisible = true;
+          this.fxLayerDirty = false;
+        }
+      } else if (this.fxLayerVisible || this.fxLayerDirty) {
+        if (view.hideLayer('fx')) changed = true;
+        this.fxLayerVisible = false;
+        this.fxLayerDirty = false;
+      }
+      if (screen !== 'playing' || !g || !layout) {
+        if (this.topLayerVisible && view.hideLayer('fastTop')) changed = true;
+        this.topLayerVisible = false;
+        this.topScoreKey = '';
+        this.topLayoutKey = '';
+        this.topWasAnimating = false;
+        if (this.bottomLayerVisible && view.hideLayer('fastBottom')) changed = true;
+        this.bottomLayerVisible = false;
+        this.bottomKey = '';
+        this.bottomLayoutKey = '';
+        this.bottomWasAnimating = false;
+        return changed;
+      }
+      const map = designMap(layout);
+      const layoutKey = `${layout.width}:${layout.height}:${layout.box.left}:${layout.box.top}:${layout.box.right}:${layout.box.bottom}`;
+      const rogue = g.mode === 'rogue';
+      const growth = M[rogue ? 'endless:#growth' : 'classic:#growth'];
+      const topRect = {
+        x: map.x(growth.x - 6),
+        y: map.y(growth.y),
+        w: map.w(growth.w + 12),
+        h: map.h(growth.h + 8),
+      };
+      const bumpAt = g.hudBumps?.score || 0;
+      const scoreAnimating = !!bumpAt && now - bumpAt < 230;
+      const scoreKey = String(g.score);
+      if (
+        scoreAnimating ||
+        this.topWasAnimating ||
+        scoreKey !== this.topScoreKey ||
+        layoutKey !== this.topLayoutKey ||
+        !this.topLayerVisible
+      ) {
+        if (view.paintLayer('fastTop', topRect, (ctx) => drawHeaderScore(ctx, map, g, rogue), 2)) changed = true;
+        this.topLayerVisible = true;
+        this.topScoreKey = scoreKey;
+        this.topLayoutKey = layoutKey;
+      }
+      this.topWasAnimating = scoreAnimating;
+
+      const slotsList = M[rogue ? 'endless:slots' : 'classic:slots'];
+      const activeKey = slotsList
+        .filter((slot) => effectActive(g, slot.type))
+        .map((slot) => slot.type)
+        .join(',');
+      let hasBump = false;
+      if (fx.slotBumps) {
+        for (const key of Object.keys(fx.slotBumps)) {
+          const bump = fx.slotBumps[key];
+          if (bump && now >= bump.at && now < bump.at + bump.duration) {
+            hasBump = true;
+            break;
+          }
+        }
+      }
+      let hasSlotAnim = false;
+      if (g._slotSeen) {
+        for (const key of Object.keys(g._slotSeen)) {
+          const age = now - g._slotSeen[key];
+          if (age >= 0 && age < 380) {
+            hasSlotAnim = true;
+            break;
+          }
+        }
+      }
+      const comboAnim = (g.combo || 0) > 0 && (g.comboTimer || 0) > 0.0001;
+      const bottomAnimating = hasBump || hasSlotAnim || comboAnim;
+      const badgeKey = `${g.effects?.slow ? Math.ceil(g.effects.slow) : 0}|${
+        g.effects?.double ? Math.ceil(g.effects.double) : 0
+      }|${rogue ? g.charges ?? '' : ''}`;
+      const bottomKey = `${activeKey}|${g.combo || 0}|${badgeKey}`;
+      if (
+        bottomAnimating ||
+        this.bottomWasAnimating ||
+        bottomKey !== this.bottomKey ||
+        layoutKey !== this.bottomLayoutKey ||
+        !this.bottomLayerVisible
+      ) {
+        const bottomRect = {
+          x: map.x(18),
+          y: map.y(690),
+          w: map.w(354),
+          h: map.h(148),
+        };
+        if (view.paintLayer('fastBottom', bottomRect, (ctx) => drawSlotsAndChain(ctx, map, g), 3)) changed = true;
+        this.bottomLayerVisible = true;
+        this.bottomKey = bottomKey;
+        this.bottomLayoutKey = layoutKey;
+      }
+      this.bottomWasAnimating = bottomAnimating;
+      return changed;
     },
 
     hitAt(point) {
@@ -1019,11 +1161,10 @@ export async function createDetail(state, refreshHud, view) {
     return (fx[type] || 0) > 0;
   }
 
-  function drawHeaderHud(ctx, map, g, rogue) {
+  function drawHeaderScore(ctx, map, g, rogue) {
     const growth = M[rogue ? 'endless:#growth' : 'classic:#growth'];
     const pointsRect = M[rogue ? 'endless:#points' : 'classic:#points'];
     const padX = growth.w * (8 / 79);
-    const gap = growth.w * (6 / 79);
     const scoreText = formatNumber(g.score);
     const scoreMeasure = measureDesign(ctx, map, scoreText, 22.23, 'header') * 0.86;
     const pointsW = Math.max(14.06, scoreMeasure);
@@ -1041,6 +1182,16 @@ export async function createDetail(state, refreshHud, view) {
         scaleX: 0.86,
       });
     });
+  }
+
+  function drawHeaderHud(ctx, map, g, rogue) {
+    const growth = M[rogue ? 'endless:#growth' : 'classic:#growth'];
+    const pointsRect = M[rogue ? 'endless:#points' : 'classic:#points'];
+    const padX = growth.w * (8 / 79);
+    const gap = growth.w * (6 / 79);
+    const scoreText = formatNumber(g.score);
+    const scoreMeasure = measureDesign(ctx, map, scoreText, 22.23, 'header') * 0.86;
+    const pointsW = Math.max(14.06, scoreMeasure);
     const trackX = growth.x + padX + pointsW + gap;
     const trackW = growth.w - padX * 2 - pointsW - gap;
     const trackRect = M[rogue ? 'endless:#track' : 'classic:#track'];
@@ -1494,7 +1645,6 @@ export async function createDetail(state, refreshHud, view) {
         });
       });
     }
-    drawSlotsAndChain(ctx, map, g);
     drawRoundButtons(ctx, map, g, true);
   }
 
@@ -1525,8 +1675,9 @@ export async function createDetail(state, refreshHud, view) {
         ctx.arc(px(p.x), py(p.y), radius, 0, Math.PI * 2);
         ctx.strokeStyle = p.color;
         ctx.lineWidth = Math.max(1.1, cell * 0.08);
-        ctx.shadowColor = p.color;
-        ctx.shadowBlur = cell * 0.24;
+        ctx.stroke();
+        ctx.globalAlpha = Math.max(0, alpha) * 0.28;
+        ctx.lineWidth = Math.max(2, cell * 0.22);
         ctx.stroke();
         ctx.restore();
       } else if (p.kind === 'burst') {
@@ -1574,8 +1725,6 @@ export async function createDetail(state, refreshHud, view) {
         ctx.strokeStyle = '#fff9c2';
         ctx.lineWidth = cell * 0.336;
         ctx.lineCap = 'butt';
-        ctx.shadowColor = '#ffb619';
-        ctx.shadowBlur = cell * 0.12;
         ctx.stroke();
         ctx.beginPath();
         ctx.arc(0, 0, cell * (1.42 - 0.15), -0.86, 0.5);
@@ -1720,8 +1869,6 @@ export async function createDetail(state, refreshHud, view) {
         ctx.globalAlpha = Math.max(0, 1 - u) * 0.9;
         ctx.strokeStyle = '#e3ffff';
         ctx.lineWidth = cell * 0.552;
-        ctx.shadowColor = '#67fbff';
-        ctx.shadowBlur = cell * 0.25;
         ctx.beginPath();
         ctx.moveTo(hx, hy);
         const mx = sx + (dx * 0.5 - dy * 0.22) * cell;
@@ -1800,22 +1947,19 @@ export async function createDetail(state, refreshHud, view) {
       ctx.lineJoin = 'round';
       ctx.lineWidth = Math.max(2, size * (p.score ? 0.15 : 0.18));
       ctx.strokeStyle = '#351906';
-      ctx.shadowColor = '#713c1c';
-      ctx.shadowBlur = 0;
-      ctx.shadowOffsetY = size * 0.12;
+      ctx.fillStyle = '#713c1c';
+      ctx.strokeText(p.text, 0, size * 0.12, rect.w * 0.8);
+      ctx.fillText(p.text, 0, size * 0.12, rect.w * 0.8);
       ctx.strokeText(p.text, 0, 0, rect.w * 0.8);
       ctx.fillStyle = p.color;
-      ctx.shadowColor = '#321402';
-      ctx.shadowBlur = size * 0.06;
-      ctx.shadowOffsetY = size * 0.16;
       ctx.fillText(p.text, 0, 0, rect.w * 0.8);
       if (p.detail) {
         ctx.font = fontOf(size * 0.58, 700);
         ctx.lineWidth = Math.max(2, size * 0.21 * 0.58);
         ctx.strokeStyle = '#351906';
-        ctx.shadowColor = '#713c1c';
-        ctx.shadowBlur = 0;
-        ctx.shadowOffsetY = size * 0.58 * 0.12;
+        ctx.fillStyle = '#713c1c';
+        ctx.strokeText(p.detail, 0, size * 0.85 + size * 0.58 * 0.12, rect.w * 0.8);
+        ctx.fillText(p.detail, 0, size * 0.85 + size * 0.58 * 0.12, rect.w * 0.8);
         ctx.strokeText(p.detail, 0, size * 0.85, rect.w * 0.8);
         ctx.fillStyle = '#ffffff';
         ctx.fillText(p.detail, 0, size * 0.85, rect.w * 0.8);
@@ -1969,17 +2113,12 @@ export async function createDetail(state, refreshHud, view) {
     ctrl.swipeRect.h = Math.min(ctrl.innerRect.y + ctrl.innerRect.h, layout.box.bottom) - ctrl.swipeRect.y;
     drawHeaderHud(ctx, map, g, rogue);
     if (rogue) drawEndlessPanels(ctx, map, g);
-    else {
-      drawSlotsAndChain(ctx, map, g);
-      drawRoundButtons(ctx, map, g, false);
-    }
-    drawFx(ctx, ctrl.innerRect);
+    else drawRoundButtons(ctx, map, g, false);
   };
 
   ctrl.drawPaused = function drawPaused(ctx, layout) {
     const map = dialogMap(layout);
     ctrl.scale = map.k;
-    if (ctrl.innerRect) drawFx(ctx, ctrl.innerRect);
     drawOverlay(ctx, layout, 0.68);
     const panel = drawDialogPanel(ctx, map, 'short');
     const title = ctrl.game?.life ? '游戏暂停 · ' + clockText(ctrl.game.elapsed) : '游戏暂停';
@@ -1998,7 +2137,6 @@ export async function createDetail(state, refreshHud, view) {
   ctrl.drawDraftPause = function drawDraftPause(ctx, layout) {
     const map = dialogMap(layout);
     ctrl.scale = map.k;
-    if (ctrl.innerRect) drawFx(ctx, ctrl.innerRect);
     drawOverlay(ctx, layout, 0.68);
     const panel = drawDialogPanel(ctx, map, 'short');
     drawDialogTitle(ctx, map, panel, '游戏暂停 · ' + clockText(ctrl.game?.elapsed || 0), { size: 26 });
@@ -2152,7 +2290,6 @@ export async function createDetail(state, refreshHud, view) {
     if (!g) return;
     const map = dialogMap(layout);
     ctrl.scale = map.k;
-    if (ctrl.innerRect) drawFx(ctx, ctrl.innerRect);
     drawOverlay(ctx, layout, 0.68);
 
     const entries = (g.options || []).slice(0, 3);

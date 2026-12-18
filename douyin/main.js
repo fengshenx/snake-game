@@ -128,6 +128,8 @@ function mount(scene) {
   }
   active = scene;
   activeName = wanted;
+  if (scene !== detail) view.hideLayers?.();
+  detail?.invalidateLayers?.();
   active.mount?.();
   refreshHud(true);
 }
@@ -288,9 +290,15 @@ function frame(now) {
     paintHud(now);
     painted = true;
   }
+  const layersChanged = !!(
+    active &&
+    activeName === wanted &&
+    active.paintLayers &&
+    active.paintLayers(view)
+  );
   const boardVisible = !!(active && activeName === wanted && active.boardVisible?.());
   const boardLive = !!(active && activeName === wanted && active.boardLive?.());
-  if (painted || backgroundChanged || boardLive) {
+  if (painted || backgroundChanged || boardLive || layersChanged) {
     view.render({
       boardRect: active?.shakeRect || active?.boardRect || null,
       boardVisible,

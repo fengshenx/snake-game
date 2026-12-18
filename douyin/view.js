@@ -105,7 +105,85 @@ export function createView(canvas) {
     depthWrite: false,
   });
   const overlayMesh = new Mesh(new PlaneGeometry(2, 2), overlayMaterial);
+  overlayMesh.renderOrder = 1;
   overlayScene.add(overlayMesh);
+
+  const layers = new Map();
+  function makeLayerTexture(surface) {
+    const texture = new CanvasTexture(surface);
+    texture.colorSpace = SRGBColorSpace;
+    texture.minFilter = LinearFilter;
+    texture.generateMipmaps = false;
+    return texture;
+  }
+  function ensureLayer(name, order) {
+    let layer = layers.get(name);
+    if (!layer) {
+      const layerCanvas = document.createElement('canvas');
+      layerCanvas.width = 1;
+      layerCanvas.height = 1;
+      const context = layerCanvas.getContext('2d');
+      const texture = makeLayerTexture(layerCanvas);
+      const material = new MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+      });
+      const mesh = new Mesh(new PlaneGeometry(2, 2), material);
+      mesh.renderOrder = order;
+      mesh.visible = false;
+      overlayScene.add(mesh);
+      layer = { name, canvas: layerCanvas, context, texture, material, mesh, order };
+      layers.set(name, layer);
+    }
+    return layer;
+  }
+  function paintLayer(name, rect, drawFn, order = 2) {
+    if (!rect || rect.w <= 0 || rect.h <= 0 || !width || !height) return hideLayer(name);
+    const layer = ensureLayer(name, order);
+    const cw = Math.max(1, Math.round(rect.w * pixelRatio));
+    const ch = Math.max(1, Math.round(rect.h * pixelRatio));
+    if (layer.canvas.width !== cw || layer.canvas.height !== ch) {
+      layer.canvas.width = cw;
+      layer.canvas.height = ch;
+      layer.texture.dispose();
+      layer.texture = makeLayerTexture(layer.canvas);
+      layer.material.map = layer.texture;
+      layer.material.needsUpdate = true;
+    }
+    const ctx = layer.context;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
+    const sx = cw / rect.w;
+    const sy = ch / rect.h;
+    ctx.setTransform(sx, 0, 0, sy, -rect.x * sx, -rect.y * sy);
+    ctx.save();
+    drawFn(ctx, rect);
+    ctx.restore();
+    layer.texture.needsUpdate = true;
+    layer.mesh.visible = true;
+    layer.mesh.scale.set(rect.w / width, rect.h / height, 1);
+    layer.mesh.position.set(
+      ((rect.x + rect.w / 2) / width) * 2 - 1,
+      1 - ((rect.y + rect.h / 2) / height) * 2,
+      0,
+    );
+    return true;
+  }
+  function hideLayer(name) {
+    const layer = layers.get(name);
+    if (!layer || !layer.mesh.visible) return false;
+    layer.mesh.visible = false;
+    return true;
+  }
+  function hideLayers() {
+    let changed = false;
+    for (const name of layers.keys()) {
+      if (hideLayer(name)) changed = true;
+    }
+    return changed;
+  }
 
   let width = 0;
   let height = 0;
@@ -130,6 +208,7 @@ export function createView(canvas) {
   const onContextRestored = () => {
     contextLost = false;
     hudTexture.needsUpdate = true;
+    for (const layer of layers.values()) layer.texture.needsUpdate = true;
     renderer.clear();
     renderer.render(bgScene, bgCamera);
     renderer.clearDepth();
@@ -205,6 +284,9 @@ export function createView(canvas) {
     },
     setBackground,
     paintHud,
+    paintLayer,
+    hideLayer,
+    hideLayers,
     input(event) {
       const uv = pointerToCanvasUV(event, canvas);
       if (!uv) return { x: 0, y: 0, inside: false };
@@ -239,6 +321,12 @@ export function createView(canvas) {
       board?.dispose?.();
       for (const texture of Object.values(bgTextures)) texture.dispose();
       hudTexture.dispose();
+      for (const layer of layers.values()) {
+        layer.texture.dispose();
+        layer.mesh.geometry.dispose();
+        layer.material.dispose();
+      }
+      layers.clear();
       bgMesh.geometry.dispose();
       bgMaterial.dispose();
       overlayMesh.geometry.dispose();

@@ -17,7 +17,13 @@ export function makeHud(g) {
       g.hudTick = (g.hudTick || 0) + 1;
     },
     setEffects(active) {
-      const next = JSON.stringify(active);
+      const next = Object.keys(active)
+        .sort()
+        .map((key) => {
+          const value = active[key];
+          return key + ':' + (typeof value === 'number' && value ? Math.ceil(value) : value ? 1 : 0);
+        })
+        .join('|');
       if (next === effects) return;
       effects = next;
       g.hudTick = (g.hudTick || 0) + 1;
