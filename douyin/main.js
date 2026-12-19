@@ -48,7 +48,7 @@ function refreshHud(immediate = false) {
 function paintLoading() {
   view.paintHud((ctx, layout) => {
     const { box, width, height, fontFamily } = layout;
-    const s = Math.max(0.78, Math.min(width / 390, height / 844));
+    const s = Math.max(0.55, Math.min(width / 390, height / 844));
     const cx = (box.left + box.right) / 2;
     const cy = (box.top + box.bottom) / 2;
     ctx.save();

@@ -218,8 +218,8 @@ export function createView(canvas) {
   canvas.addEventListener('webglcontextrestored', onContextRestored, false);
 
   function layout(snapshot, scene) {
-    const w = Math.max(1, window.innerWidth);
-    const h = Math.max(1, window.innerHeight);
+    const w = Math.max(1, canvas.clientWidth || Math.round(window.innerWidth));
+    const h = Math.max(1, canvas.clientHeight || Math.round(window.innerHeight));
     const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
     if (width !== w || height !== h || pixelRatio !== ratio) {
       width = w;

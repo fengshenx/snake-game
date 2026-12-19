@@ -92,24 +92,29 @@ export async function loadUiSkin() {
 
 export function designMap(layout) {
   const { box } = layout;
-  // 原版 390×844 画布的主体内容位于 x=19..371；横向铺满安全区，纵向压缩进安全区。
-  const kx = (box.right - box.left) / 352;
-  const ky = (box.bottom - box.top) / 844;
-  const ox = (layout.width - 390 * kx) / 2;
-  const oy = box.top;
+  // 原版 390×844 画布的可交互内容位于 x=15.6..374.4；按屏幕中心等比缩放，避免图片与按钮被拉伸。
+  const cx = layout.width / 2;
+  const bh = Math.max(1, box.bottom - box.top);
+  const half = Math.max(1, Math.min(cx - box.left, box.right - cx));
+  const k = Math.max(
+    0.1,
+    Math.min((half * 2) / 358.8125, bh / 844, layout.width / 390),
+  );
+  const ox = cx - 195 * k;
+  const oy = box.top + (bh - 844 * k) / 2;
   return {
-    k: ky,
-    kx,
-    ky,
+    k,
+    kx: k,
+    ky: k,
     ox,
     oy,
-    x: (value) => ox + value * kx,
-    y: (value) => oy + value * ky,
-    w: (value) => value * kx,
-    h: (value) => value * ky,
-    len: (value) => value * ky,
-    rect: (r) => ({ x: ox + r.x * kx, y: oy + r.y * ky, w: r.w * kx, h: r.h * ky }),
-    clip: (r) => ({ x: ox + r.x * kx, y: oy + r.y * ky, w: r.width * kx, h: r.height * ky }),
+    x: (value) => ox + value * k,
+    y: (value) => oy + value * k,
+    w: (value) => value * k,
+    h: (value) => value * k,
+    len: (value) => value * k,
+    rect: (r) => ({ x: ox + r.x * k, y: oy + r.y * k, w: r.w * k, h: r.h * k }),
+    clip: (r) => ({ x: ox + r.x * k, y: oy + r.y * k, w: r.width * k, h: r.height * k }),
   };
 }
 

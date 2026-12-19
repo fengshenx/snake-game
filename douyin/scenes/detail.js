@@ -2078,16 +2078,23 @@ export async function createDetail(state, refreshHud, view) {
       }
     }
     const boardBase = map.rect(M[rogue ? 'endless:#board' : 'classic:#board']);
-    const side = 351;
-    const cx = layout.width / 2;
+    const cx = boardBase.x + boardBase.w / 2;
+    const topBound = map.y(
+      rogue
+        ? M['endless:#vitals'].y + M['endless:#vitals'].h
+        : M['classic:header'].y + M['classic:header'].h,
+    );
+    const bottomBound = map.y(rogue ? M['endless:#encounter'].y : M['classic:#items'].y);
     let cy = boardBase.y + boardBase.h / 2;
-    if (rogue) {
-      const top = map.y(M['endless:#vitals'].y + M['endless:#vitals'].h);
-      const bottom = map.y(M['endless:#encounter'].y);
-      cy = (top + bottom) / 2;
-    }
+    if (rogue) cy = (topBound + bottomBound) / 2;
+    const boardFrameRatio = rogue ? 363.328125 / 390 : 380.234375 / 390;
+    const gap = Math.max(1, bottomBound - topBound);
+    const frameSide = Math.max(
+      1,
+      Math.min(layout.width * boardFrameRatio, gap * 0.84),
+    );
+    const side = frameSide * (351 / 380.234375);
     ctrl.innerRect = { x: cx - side / 2, y: cy - side / 2, w: side, h: side };
-    const frameSide = side * (380.234 / 351);
     ctrl.boardRect = { x: cx - frameSide / 2, y: cy - frameSide / 2, w: frameSide, h: frameSide };
     if (rogue && g.frenzy) {
       ctx.save();
